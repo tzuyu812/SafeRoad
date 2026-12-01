@@ -1,25 +1,31 @@
-# CakePHP 3
+# 帳號密碼及本機設定
+.env
+.env.*
+!.env.example
 
-/vendor/*
-/config/app.php
+# PHP
+/vendor/
 
-/tmp/cache/models/*
-!/tmp/cache/models/empty
-/tmp/cache/persistent/*
-!/tmp/cache/persistent/empty
-/tmp/cache/views/*
-!/tmp/cache/views/empty
-/tmp/sessions/*
-!/tmp/sessions/empty
-/tmp/tests/*
-!/tmp/tests/empty
+# JavaScript
+/node_modules/
 
-/logs/*
-!/logs/empty
+# Python
+__pycache__/
+*.pyc
+.venv/
 
-# CakePHP 2
+# 大型政府原始資料
+/data/raw/
+/data/downloads/
+/data/processed/
 
-/app/tmp/*
-/app/Config/core.php
-/app/Config/database.php
-/vendors/*
+# 作業系統
+.DS_Store
+Thumbs.db
+
+# IDE 個人設定
+.idea/
+.vscode/
+
+# 本機日誌
+*.log
