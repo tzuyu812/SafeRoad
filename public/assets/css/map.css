@@ -1,0 +1,209 @@
+/* 事故地圖頁（index.php）樣式 */
+
+:root {
+  --sr-a1: #c62828;
+  --sr-a2: #ef8a17;
+  --sr-ink: #1f2933;
+  --sr-muted: #5f6b7a;
+  --sr-line: #dde1e6;
+  --sr-panel: #f6f7f9;
+  --sr-primary: #1f5fa8;
+  --sr-nav-h: 56px;
+}
+
+body.map-page {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--sr-ink);
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+}
+
+/* Bootstrap 主色改成網站用的藍 */
+.btn-primary { --bs-btn-bg: var(--sr-primary); --bs-btn-border-color: var(--sr-primary); --bs-btn-hover-bg: #194f8c; --bs-btn-hover-border-color: #194f8c; --bs-btn-active-bg: #164679; }
+.btn-outline-primary { --bs-btn-color: var(--sr-primary); --bs-btn-border-color: var(--sr-primary); --bs-btn-hover-bg: var(--sr-primary); --bs-btn-hover-border-color: var(--sr-primary); --bs-btn-active-bg: var(--sr-primary); --bs-btn-active-border-color: var(--sr-primary); }
+
+/* ---------- 導覽列 ---------- */
+.site-nav {
+  min-height: var(--sr-nav-h);
+  background: #fff;
+  border-bottom: 1px solid var(--sr-line);
+  flex: 0 0 auto;
+  z-index: 1030;
+}
+.site-nav .navbar-brand { font-weight: 700; letter-spacing: .02em; color: var(--sr-ink); }
+.site-nav .nav-link { color: var(--sr-muted); padding-left: .9rem !important; padding-right: .9rem !important; }
+.site-nav .nav-link.active { color: var(--sr-ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--sr-primary); }
+
+.mock-banner {
+  flex: 0 0 auto;
+  background: #fff6db;
+  border-bottom: 1px solid #f0dfa6;
+  color: #6b5200;
+  font-size: .85rem;
+  padding: .35rem 1rem;
+}
+
+/* ---------- 版面 ---------- */
+.map-layout {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.filter-panel {
+  background: var(--sr-panel);
+}
+@media (min-width: 992px) {
+  .filter-panel {
+    flex: 0 0 280px;
+    border-right: 1px solid var(--sr-line);
+    overflow-y: auto;
+  }
+  .filter-panel .offcanvas-body { padding: 1.1rem 1.25rem; }
+}
+.panel-title { font-size: 1rem; font-weight: 700; margin-bottom: 1rem; }
+.filter-panel .form-label { font-size: .85rem; font-weight: 600; color: #3d4752; margin-bottom: .3rem; }
+.filter-panel fieldset legend { float: none; }
+.filter-panel .form-text { font-size: .75rem; }
+
+.dot {
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  border-radius: 50%;
+  margin-right: .3em;
+  vertical-align: -.02em;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .15);
+}
+.dot-a1 { background: var(--sr-a1); }
+.dot-a2 { background: var(--sr-a2); }
+
+.map-area {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#map {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #e8ecef;
+}
+
+.filter-toggle {
+  position: absolute;
+  top: .75rem;
+  left: 3.5rem;
+  z-index: 1000;
+}
+
+.map-loading {
+  position: absolute;
+  top: .75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: #fff;
+  border: 1px solid var(--sr-line);
+  border-radius: 999px;
+  padding: .3rem .85rem;
+  font-size: .85rem;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+}
+.map-loading[hidden] { display: none; }
+
+.status-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .5rem 1rem;
+  background: #fff;
+  border-top: 1px solid var(--sr-line);
+  font-size: .9rem;
+}
+.status-text { min-width: 0; }
+.status-bar .btn-group { flex: 0 0 auto; }
+.status-bar .btn { white-space: nowrap; }
+#resultCount { font-weight: 600; }
+.status-hint { color: var(--sr-muted); margin-left: .5rem; font-size: .82rem; }
+@media (max-width: 575.98px) {
+  .status-hint { display: block; margin-left: 0; }
+}
+
+/* ---------- 地圖圖例 ---------- */
+.map-legend {
+  background: rgba(255, 255, 255, .95);
+  padding: .4rem .6rem;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .2);
+  font-size: .78rem;
+  line-height: 1.6;
+}
+.map-legend .heat-bar {
+  width: 120px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #3b6fd1, #43b2a6, #e9d43a, #f08a24, #c62828);
+  margin: .2rem 0 .1rem;
+}
+.map-legend .heat-scale { display: flex; justify-content: space-between; color: var(--sr-muted); }
+
+/* ---------- 區域統計圓點（地圖縮小時） ---------- */
+.grid-bubble {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(31, 95, 168, .82);
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+  cursor: pointer;
+}
+.grid-bubble.has-a1 { box-shadow: 0 0 0 3px var(--sr-a1), 0 1px 3px rgba(0, 0, 0, .3); }
+
+/* ---------- 群聚標記（地圖放大時） ---------- */
+.cluster-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(239, 138, 23, .9);
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+}
+.cluster-icon.has-a1 { background: rgba(198, 40, 40, .9); }
+
+/* ---------- 事故詳細資訊彈窗 ---------- */
+.accident-popup { min-width: 230px; font-size: .85rem; }
+.accident-popup .popup-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; }
+.accident-popup .sev {
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: .05rem .4rem;
+}
+.accident-popup .sev-A1 { background: var(--sr-a1); }
+.accident-popup .sev-A2 { background: var(--sr-a2); }
+.accident-popup dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: 0; }
+.accident-popup dt { color: var(--sr-muted); font-weight: 400; }
+.accident-popup dd { margin: 0; }
+.accident-popup ol { margin: 0; padding-left: 1.1rem; }
+.accident-popup .popup-error { color: var(--sr-a1); }
+.leaflet-popup-content { margin: .7rem .85rem; }
