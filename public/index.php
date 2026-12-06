@@ -8,6 +8,9 @@
 
 declare(strict_types=1);
 
+// 只用來讀 .env 設定（saferoad_config），這一頁不會連資料庫
+require_once __DIR__ . '/../include/db.php';
+
 session_start();
 
 // 登入狀態：Session 欄位名稱待會員系統（陳姿羽）確認，
@@ -16,9 +19,15 @@ $userId = $_SESSION['user_id'] ?? null;
 $username = $_SESSION['username'] ?? null;
 $loggedIn = $userId !== null;
 
-// 後端 api/accidents.php 還沒放進專案時，自動改用示範資料；
-// 網址加上 ?mock=1 也可以強制使用示範資料。
-$useMock = isset($_GET['mock']) || !is_file(__DIR__ . '/api/accidents.php');
+// 資料來源由 .env 的 DATA_SOURCE 明確指定：
+//   mock = 示範資料（預設，後端 API 完成前使用）
+//   api  = api/options.php、api/accidents.php、api/accident_detail.php
+// 網址加上 ?mock=1 可暫時強制使用示範資料（例如 API 出問題時展示用）。
+$dataSource = strtolower(saferoad_config('DATA_SOURCE', 'mock'));
+if (!in_array($dataSource, ['mock', 'api'], true)) {
+    $dataSource = 'mock';
+}
+$useMock = $dataSource === 'mock' || isset($_GET['mock']);
 
 $config = [
     'apiBase' => 'api/',
@@ -70,7 +79,7 @@ function e(?string $text): string
 
 <?php if ($useMock): ?>
   <div class="mock-banner" role="status">
-    目前顯示<strong>示範資料</strong>（不是真實事故），後端 API 完成後會自動改用資料庫資料。
+    目前顯示<strong>示範資料</strong>（不是真實事故）。後端 API 完成後，將 .env 的 DATA_SOURCE 改成 api 即可改用資料庫資料。
   </div>
 <?php endif; ?>
 

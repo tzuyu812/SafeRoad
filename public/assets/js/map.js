@@ -30,6 +30,7 @@
     dataMode: null,       // grid | points（最近一次載入的資料）
     request: null,        // 進行中的請求，用來取消舊請求
     gridMax: 1,           // 區域統計圓點大小的基準
+    loaded: null,         // 最近一次載入完成的範圍與條件，用來判斷是否需要重新載入
   };
 
   // ---------- 畫面元素 ----------
@@ -54,10 +55,11 @@
     maxClusterRadius: 45,
     iconCreateFunction: gridClusterIcon,
   });
+  // 逐筆事故的群聚。最大縮放時仍保留群聚：同一個座標可能有好幾件事故，
+  // 點群聚會展開成放射狀（spiderfy），每一件都能分別點選。
   const clusterLayer = L.markerClusterGroup({
     showCoverageOnHover: false,
     spiderfyOnMaxZoom: true,
-    disableClusteringAtZoom: 18,
     maxClusterRadius: 50,
     chunkedLoading: true,
     iconCreateFunction: clusterIcon,
@@ -282,51 +284,109 @@
 
   fields.city.addEventListener('change', () => fillDistricts(fields.city.value));
 
+  // ---------- 資料驗證 ----------
+  // API 回傳的數字先轉成真正的數值再使用，避免字串相加（"12" + "3" = "123"）
+  // 或把不是數字的內容放進地圖的 HTML。不合格的資料直接略過。
+  function toNumber(value) {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string' && value.trim() !== '') return Number(value);
+    return NaN;
+  }
+
+  function toCount(value) {
+    const n = toNumber(value);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  }
+
+  function validLatLng(lat, lng) {
+    return Number.isFinite(lat) && Number.isFinite(lng)
+      && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  }
+
+  function cleanCells(cells) {
+    if (!Array.isArray(cells)) return [];
+    return cells.flatMap((cell) => {
+      const lat = toNumber(cell && cell.lat);
+      const lng = toNumber(cell && cell.lng);
+      const count = toCount(cell && cell.count);
+      const a1 = toCount(cell && cell.a1) ?? 0;
+      if (!validLatLng(lat, lng) || !count) return [];
+      return [{ lat, lng, count, a1: Math.min(a1, count) }];
+    });
+  }
+
+  function cleanItem(item) {
+    const id = toNumber(item && item.id);
+    const lat = toNumber(item && item.lat);
+    const lng = toNumber(item && item.lng);
+    if (!Number.isSafeInteger(id) || id <= 0 || !validLatLng(lat, lng)) return null;
+    return { id, lat, lng, severity: item.severity === 'A1' ? 'A1' : 'A2' };
+  }
+
   // ---------- 載入資料 ----------
-  function apiParams(extra) {
-    const b = map.getBounds().pad(0.1);
-    return {
+  // 一次載入用同一組範圍與篩選條件；分頁時只改 page，不會混到別的範圍
+  function snapshotQuery(b, extra) {
+    return Object.freeze({
       ...state.filters,
       south: b.getSouth().toFixed(5),
       west: b.getWest().toFixed(5),
       north: b.getNorth().toFixed(5),
       east: b.getEast().toFixed(5),
       ...extra,
-    };
+    });
   }
 
-  async function refresh() {
+  // force = false 時（地圖移動），若畫面仍在上次載入的範圍內、顯示方式與條件都沒變，
+  // 就沿用現有資料。例如點事故開彈窗時地圖會小幅平移，不必重新載入，展開的群聚也不會收合。
+  async function refresh(force = true) {
     if (!state.options) return;
-    if (state.request) state.request.abort();
-    const request = new AbortController();
-    state.request = request;
 
     const zoom = map.getZoom();
     const { mode, precision } = requestModeFor(zoom);
+    const key = `${mode}|${precision || ''}|${JSON.stringify(state.filters)}`;
+    if (!force && state.loaded && state.loaded.key === key && state.loaded.bounds.contains(map.getBounds())) {
+      return;
+    }
+
+    if (state.request) state.request.abort();
+    const request = new AbortController();
+    state.request = request;
+    state.loaded = null;
+    const bounds = map.getBounds().pad(0.1);
     setLoading(true);
 
     try {
       if (mode === 'grid') {
-        const data = await api.accidents(apiParams({ mode, precision }), request.signal);
+        const data = await api.accidents(snapshotQuery(bounds, { mode, precision }), request.signal);
         if (request.signal.aborted) return;
-        renderGrid(data.cells, zoom);
-        updateStatus(data.total, data.total, 'grid');
+        const cells = cleanCells(data.cells);
+        const sum = cells.reduce((s, c) => s + c.count, 0);
+        renderGrid(cells, zoom);
+        updateStatus(toCount(data.total) ?? sum, sum, 'grid');
       } else {
-        const items = [];
+        const query = snapshotQuery(bounds, { mode, per_page: PER_PAGE });
+        const byId = new Map();  // 依 id 去重，避免分頁重複
         let page = 1;
         let total = 0;
         let hasMore = true;
-        while (hasMore && items.length < MAX_POINTS) {
-          const data = await api.accidents(apiParams({ mode, page, per_page: PER_PAGE }), request.signal);
+        while (hasMore && byId.size < MAX_POINTS) {
+          const data = await api.accidents({ ...query, page }, request.signal);
           if (request.signal.aborted) return;
-          items.push(...data.items);
-          total = data.total;
-          hasMore = data.has_more;
+          const items = Array.isArray(data.items) ? data.items : [];
+          items.forEach((raw) => {
+            const item = cleanItem(raw);
+            if (item) byId.set(item.id, item);
+          });
+          total = toCount(data.total) ?? byId.size;
+          // 後端說還有下一頁但這頁是空的，就停下來，避免無限迴圈
+          hasMore = data.has_more === true && items.length > 0;
           page += 1;
         }
-        renderPoints(items.slice(0, MAX_POINTS));
-        updateStatus(total, Math.min(items.length, MAX_POINTS), 'points');
+        const items = [...byId.values()].slice(0, MAX_POINTS);
+        renderPoints(items);
+        updateStatus(Math.max(total, items.length), items.length, 'points');
       }
+      state.loaded = { key, bounds };
     } catch (err) {
       if (err.name === 'AbortError') return;
       console.error(err);
@@ -403,7 +463,11 @@
         fillOpacity: 0.95,
         severity: item.severity,
       });
-      marker.on('click', () => openDetail(marker, item.id));
+      marker.on('click', (event) => {
+        // 不讓點擊再傳到地圖本身，否則展開的群聚會被收合，同座標的其他事故就點不到
+        L.DomEvent.stopPropagation(event);
+        openDetail(marker, item.id);
+      });
       return marker;
     });
     clusterLayer.addLayers(markers);
@@ -452,6 +516,9 @@
     let hint;
     if (total === 0) {
       hint = '沒有符合條件的事故，可以移動地圖或放寬篩選條件';
+    } else if (mode === 'grid' && shown < total) {
+      // 區域格數超過上限被截斷時，圓點加總會小於總數
+      hint = `地圖上的圓點只涵蓋其中 ${formatNumber(shown)} 件，請放大地圖查看完整分布`;
     } else if (mode === 'grid') {
       hint = '以區域統計顯示，放大地圖可查看個別事故';
     } else if (shown < total) {
@@ -560,7 +627,7 @@
   }
 
   // ---------- 啟動 ----------
-  map.on('moveend', debounce(refresh, 300));
+  map.on('moveend', debounce(() => refresh(false), 300));
 
   (async function init() {
     renderLegend();
