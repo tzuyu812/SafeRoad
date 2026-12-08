@@ -55,6 +55,10 @@ function page_header(string $title, string $active): void
       </ul>
       <?php if ($loggedIn): ?>
         <span class="navbar-text small"><?= e(is_string($username) ? $username : '會員') ?></span>
+        <form class="ms-md-2" method="post" action="logout.php<?= e($q) ?>">
+          <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+          <button class="btn btn-outline-secondary btn-sm" type="submit">登出</button>
+        </form>
       <?php else: ?>
         <a class="btn btn-outline-secondary btn-sm" href="login.php?back=<?= e($active) ?><?= $mockRequested ? '&amp;mock=1' : '' ?>">登入／註冊</a>
       <?php endif; ?>

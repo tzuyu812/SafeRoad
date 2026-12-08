@@ -66,6 +66,10 @@ function e(?string $text): string
       </ul>
       <?php if ($loggedIn): ?>
         <span class="navbar-text small"><?= e(is_string($username) ? $username : '會員') ?></span>
+        <form class="ms-md-2" method="post" action="logout.php<?= ($_GET['mock'] ?? null) === '1' ? '?mock=1' : '' ?>">
+          <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+          <button class="btn btn-outline-secondary btn-sm" type="submit">登出</button>
+        </form>
       <?php else: ?>
         <a class="btn btn-outline-secondary btn-sm" href="login.php<?= ($_GET['mock'] ?? null) === '1' ? '?mock=1' : '' ?>">登入／註冊</a>
       <?php endif; ?>
