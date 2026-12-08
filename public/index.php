@@ -67,7 +67,7 @@ function e(?string $text): string
       <?php if ($loggedIn): ?>
         <span class="navbar-text small"><?= e(is_string($username) ? $username : '會員') ?></span>
       <?php else: ?>
-        <a class="btn btn-outline-secondary btn-sm" href="login.php">登入／註冊</a>
+        <a class="btn btn-outline-secondary btn-sm" href="login.php<?= ($_GET['mock'] ?? null) === '1' ? '?mock=1' : '' ?>">登入／註冊</a>
       <?php endif; ?>
     </div>
   </div>

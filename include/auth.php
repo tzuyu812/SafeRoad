@@ -17,6 +17,30 @@ function start_session(): void
     }
 }
 
+// 每個 Session 保留一個表單用的隨機 token，開多個分頁也能送出。
+function csrf_token(): ?string
+{
+    start_session();
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return null;
+    }
+
+    return $_SESSION['csrf_token'] ??= bin2hex(random_bytes(32));
+}
+
+// 用固定時間的比較來驗證 token，也擋掉空值和表單陣列。
+function csrf_is_valid(mixed $token): bool
+{
+    start_session();
+    $expected = $_SESSION['csrf_token'] ?? null;
+
+    return session_status() === PHP_SESSION_ACTIVE
+        && is_string($expected)
+        && $expected !== ''
+        && is_string($token)
+        && hash_equals($expected, $token);
+}
+
 // 檢查使用者是否已登入
 function is_logged_in(): bool
 {
