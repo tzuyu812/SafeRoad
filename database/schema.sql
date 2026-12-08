@@ -22,9 +22,11 @@ CREATE TABLE Users (
 
 CREATE TABLE Locations (
     location_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    -- 地址分成: city(XX市)、district(XX鄉鎮市區)、address(其他說明，如XX路口)
     city VARCHAR(20),
     district VARCHAR(30),
     address VARCHAR(255),
+    -- 經緯度
     latitude DECIMAL(10,7),
     longitude DECIMAL(10,7),
     
@@ -45,7 +47,7 @@ CREATE TABLE Locations (
 
 CREATE TABLE WeatherConditions (
     weather_id INT AUTO_INCREMENT PRIMARY KEY,
-    weather_name VARCHAR(50) NOT NULL,
+    weather_name VARCHAR(50) NOT NULL, --晴、雨、陰
     description VARCHAR(255),
 
     UNIQUE KEY uk_weather_name (weather_name)
@@ -53,7 +55,11 @@ CREATE TABLE WeatherConditions (
 
 CREATE TABLE VehicleTypes (
     vehicle_type_id INT AUTO_INCREMENT PRIMARY KEY,
+
+    -- 詳細名稱
     vehicle_name VARCHAR(100) NOT NULL,
+
+    -- 車種:機車、小客車、人、慢車
     vehicle_category VARCHAR(50),
 
     UNIQUE KEY uk_vehicle_name (vehicle_name)
@@ -88,11 +94,15 @@ CREATE TABLE ImportBatches (
         ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- 事故紀錄
 CREATE TABLE Accidents (
     accident_id BIGINT AUTO_INCREMENT PRIMARY KEY,
-
+    
+    -- 政府原始事故識別碼，或經驗證後產生的事故識別碼。
     source_key VARCHAR(150) NOT NULL,
+    -- 資料來源識別，例如某年度 A1 或 A2 資料集
     source_dataset VARCHAR(100) NOT NULL,
+    -- 資料所屬年度
     source_year SMALLINT NOT NULL,
 
     accident_date DATE,
