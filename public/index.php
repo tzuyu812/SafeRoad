@@ -213,6 +213,38 @@ function e(?string $text): string
     </form>
   </div>
 </div>
+
+<div class="modal fade" id="watchlistModal" tabindex="-1" aria-labelledby="watchlistTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="watchlistForm" novalidate>
+      <div class="modal-header">
+        <h2 class="modal-title h6" id="watchlistTitle">加入關注清單</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+      </div>
+      <div class="modal-body">
+        <p class="watchlist-target" id="watchlistTarget"></p>
+        <div class="alert alert-danger py-2 small" id="watchlistError" role="alert" hidden></div>
+        <div class="small text-secondary mb-2" id="watchlistStatus">載入清單中…</div>
+        <fieldset id="watchlistChoices" hidden>
+          <legend class="visually-hidden">選擇關注清單</legend>
+          <div class="list-group mb-2" id="watchlistOptions"></div>
+          <div class="list-group">
+            <label class="list-group-item watchlist-new">
+              <input class="form-check-input me-2" type="radio" name="watchlistChoice" value="new" id="watchlistNewChoice">
+              建立新清單
+              <input class="form-control form-control-sm mt-2" id="watchlistNewName" maxlength="50"
+                     placeholder="清單名稱，例如：通勤路線" aria-label="新清單名稱">
+            </label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="watchlistSubmit" disabled>加入</button>
+      </div>
+    </form>
+  </div>
+</div>
 <?php endif; ?>
 
 <div class="toast-container position-fixed bottom-0 end-0 p-3">

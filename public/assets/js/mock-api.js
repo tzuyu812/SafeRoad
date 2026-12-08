@@ -4,10 +4,38 @@
  * 讀取 assets/mock/demo-data.json 的假資料，在瀏覽器裡模擬
  * api/options.php、api/accidents.php、api/accident_detail.php 的回應，
  * 回傳格式與 docs/api/accidents.md 相同（只回傳 data 的部分）。
+ * 也模擬 api/watchlists.php（docs/api/watchlists.md），清單只存在記憶體裡。
  * 後端完成後就不會載入這個檔案。
  */
 window.createMockApi = function createMockApi(dataUrl) {
   let loading = null;
+
+  // 示範用的關注清單（假設登入的使用者已有兩個清單）
+  const watchlists = [
+    { id: 2, name: '學校周邊', locations: new Set() },
+    { id: 1, name: '通勤路線', locations: new Set() },
+  ];
+  let nextWatchlistId = 3;
+  let nextItemId = 1;
+
+  // 同一個座標視為同一個地點（真實資料裡 location_id 由 Locations 表決定）
+  function locationIdOf(data, item) {
+    if (!data.locationIds) {
+      data.locationIds = new Map();
+      data.accidents.forEach((a) => {
+        const key = `${a.lat},${a.lng}`;
+        if (!data.locationIds.has(key)) data.locationIds.set(key, a.id);
+      });
+    }
+    return data.locationIds.get(`${item.lat},${item.lng}`);
+  }
+
+  function mockError(status, code, message) {
+    const err = new Error(message);
+    err.status = status;
+    err.code = code;
+    return err;
+  }
 
   function load() {
     if (!loading) {
@@ -100,7 +128,7 @@ window.createMockApi = function createMockApi(dataUrl) {
         city: item.city,
         district: item.district,
         address: `示範路段（假資料 #${item.id}）`,
-        location_id: item.id,
+        location_id: locationIdOf(data, item),
         weather: weather ? weather.name : '',
         light: item.light,
         road_type: item.road_type,
@@ -109,6 +137,39 @@ window.createMockApi = function createMockApi(dataUrl) {
           return { party_no: i + 1, major: type.major, name: type.name };
         }),
       };
+    },
+
+    // ---------- 關注清單（docs/api/watchlists.md） ----------
+    // 只存在瀏覽器記憶體裡，重新整理頁面就會還原成預設的兩個清單。
+
+    async watchlists(locationId) {
+      await delay(150);
+      return {
+        watchlists: watchlists.map((w) => ({
+          id: w.id,
+          name: w.name,
+          item_count: w.locations.size,
+          contains: locationId ? w.locations.has(Number(locationId)) : false,
+        })),
+      };
+    },
+
+    async createWatchlist(name) {
+      await delay(150);
+      const trimmed = String(name || '').trim();
+      if (!trimmed || trimmed.length > 50) throw mockError(400, 'bad_request', '清單名稱需為 1–50 字');
+      const list = { id: nextWatchlistId++, name: trimmed, locations: new Set() };
+      watchlists.unshift(list);
+      return { id: list.id, name: list.name };
+    },
+
+    async addToWatchlist(watchlistId, locationId) {
+      await delay(150);
+      const list = watchlists.find((w) => w.id === Number(watchlistId));
+      if (!list) throw mockError(404, 'not_found', '找不到這個關注清單');
+      if (list.locations.has(Number(locationId))) throw mockError(409, 'already_exists', '這個地點已經在清單裡');
+      list.locations.add(Number(locationId));
+      return { item_id: nextItemId++, watchlist_id: list.id, location_id: Number(locationId) };
     },
   };
 };
