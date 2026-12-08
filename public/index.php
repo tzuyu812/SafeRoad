@@ -30,6 +30,7 @@ $config = [
     'mock' => $useMock,
     'mockData' => 'assets/mock/demo-data.json',
     'loggedIn' => $loggedIn,
+    'savedFilterCsrfToken' => $loggedIn ? csrf_token() : null,
 ];
 
 function e(?string $text): string

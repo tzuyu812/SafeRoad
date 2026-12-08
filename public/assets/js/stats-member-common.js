@@ -10,12 +10,12 @@ window.SR = (() => {
   }
 
   // 回應格式：{ok:true,data} 或 {ok:false,error:{code,message}}
-  async function api(path, { method = 'GET', body } = {}) {
+  async function api(path, { method = 'GET', body, headers = {} } = {}) {
     $('pageError').hidden = true;
     try {
       const res = await fetch(cfg.apiBase + path, {
         method,
-        headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }) },
+        headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...headers },
         body: body && JSON.stringify(body),
       });
       if (res.status === 401) {

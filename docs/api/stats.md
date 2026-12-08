@@ -41,4 +41,6 @@
 | DELETE `watchlists.php?item_id=` | | |
 | PUT／DELETE `notes.php?item_id=` | PUT：`{note}` | |
 
-寫入類請求的 CSRF 防護方式待會員系統決定。
+會員收藏的詳細契約與實作狀態見 [收藏篩選條件 API](filters.md)。
+
+地圖與會員中心已在收藏篩選條件的寫入請求送出 `X-CSRF-Token`。其他會員端點的寫入防護請依各自的整合契約確認。
