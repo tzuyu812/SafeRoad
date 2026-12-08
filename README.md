@@ -23,7 +23,7 @@
 | --- | --- |
 | 前端 | HTML、CSS、JavaScript、Bootstrap |
 | 地圖／圖表 | Leaflet、Chart.js |
-| 後端 | **待組內確認**：書面報告暫定 PHP 8 + PDO + Apache；尚未決定是否改用 Node.js |
+| 後端 | PHP 8.1+、PDO（會員功能需啟用 `pdo_mysql`） |
 | 資料庫 | MySQL（課程要求） |
 | 資料匯入 | Python（pandas 等） |
 | 版本控制 | Git / GitHub |
@@ -37,10 +37,11 @@ SafeRoad/
 ├── .editorconfig                     # 統一跨平台文字檔格式
 ├── .github/
 │   └── pull_request_template.md      # PR 說明範本
-├── public/                           # 對外公開的網站程式（尚未實作）
+├── public/                           # 對外公開的網站程式
 │   ├── api/                          # 後端 API 路由
 │   └── assets/                       # CSS、JavaScript、圖片
-├── src/                              # 伺服器端共用程式、登入檢查等
+├── include/                          # 共用 PDO、Session、登入檢查與版面
+├── src/                              # 預留的伺服器端程式目錄
 ├── database/
 │   └── README.md                     # 未來加入 schema.sql、seed.sql 等
 ├── scripts/                          # 資料清理與匯入工具
@@ -49,13 +50,13 @@ SafeRoad/
     └── CONTRIBUTING.md               # Git／PR 共編規則
 ```
 
-> `public/`、`src/`、`scripts/` 內目前只有 `.gitkeep`，用來讓 Git 追蹤尚未開始實作的目錄。確定後端技術與路由後，再新增正式程式；原報告的 `include/` 共用檔案，開發時需統一決定是否改放 `src/`，不要同時維護兩份。
+> 目前會員與資料庫的共用程式放在 `include/`。`src/`、`scripts/` 保留給後續開發。
 
 ## 安裝與啟動
 
-### 目前可啟動的部分：首頁事故地圖
+### 啟動本機網站
 
-需要 PHP 8 以上（例如 XAMPP 內附的 `php.exe`）。在專案根目錄執行：
+需要 PHP 8.1 以上。在專案根目錄執行下列指令。
 
 ```bash
 php -S 127.0.0.1:8000 -t public
@@ -64,20 +65,20 @@ php -S 127.0.0.1:8000 -t public
 再用瀏覽器開啟 <http://127.0.0.1:8000/index.php>。
 
 - **一定要加 `-t public`**：網站的公開目錄是 `public/`。不可以把專案根目錄當成網站根目錄，否則 `.env`、`include/` 等不該公開的檔案可能被直接下載。
-- 第一次使用請把 `.env.example` 複製成 `.env`。沒有 `.env` 時也能開啟，會自動使用示範資料。
-- 地圖資料來源由 `.env` 的 `DATA_SOURCE` 決定：
-  - `mock`（預設）：示範資料，不需要資料庫。
-  - `api`：使用 `public/api/` 底下的後端 API，規格見 [docs/api/accidents.md](docs/api/accidents.md)。
-  - 網址加上 `?mock=1` 可暫時強制使用示範資料。
+- 事故地圖的 `DATA_SOURCE=mock` 使用示範資料，網址加上 `?mock=1` 也可切到示範資料。事故 API 就緒時可用 `DATA_SOURCE=api`，規格見 [事故 API](docs/api/accidents.md)。
 
-### 尚待建立
+### 會員與收藏的本機資料庫
 
-目前**尚無完整網站**，也尚未完成全組統一環境。後端定案且第一個網站版本可執行後，再補上：
+1. 啟動本機 MySQL 8.0，並確認 `php -m` 顯示 `pdo_mysql`。測試庫的初始化步驟見 [資料庫說明](database/README.md#本機會員功能測試)。
+2. 將根目錄的 `.env.example` 複製為 `.env`。在本機 `.env` 設定 `DB_HOST`、`DB_PORT`、`DB_NAME=saferoad_test`、`DB_USER`、`DB_PASS`，使用只對測試庫授權的帳號。註解請另起一行。PHP 行程中非空的環境變數會優先於 `.env`。
+3. 開啟 `register.php` 註冊，成功後到 `login.php` 用 Email 登入。頁首「登出」使用帶 CSRF token 的 POST，成功後回首頁。
+4. 在事故地圖先按「套用篩選」，再按「收藏目前條件」。到會員中心的「我的篩選條件」查詢、改名、套用或刪除。已登入時，即使地圖使用 `?mock=1`，收藏仍寫入會員帳號。API 與測試狀態見 [收藏篩選條件 API](docs/api/filters.md)。
 
-1. Windows / macOS 所需版本、安裝方式與啟動指令。
-2. `.env.example` 中可公開的設定名稱（不得包含真實密碼）。
-3. 建立 MySQL 資料庫及載入 `schema.sql` / 少量測試資料的步驟。
-4. 基本功能測試方式。
+### 功能狀態
+
+- **已完成**：會員註冊、登入、登出，以及 SavedFilters 的新增、查詢、改名、套用與刪除。
+- **示範模式**：事故地圖、統計和比較可用示範事故資料。訪客的示範收藏，以及會員中心部分個人資料、清單和備註操作使用瀏覽器本機資料。
+- **尚待整合**：正式事故資料與相關 API、Watchlists 的完整前後端流程，以及 Notes 和個人資料 API。
 
 ## 共同開發
 
