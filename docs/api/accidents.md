@@ -15,13 +15,21 @@
 - 成功：`{"ok": true, "data": ...}`。
 - 失敗：`{"ok": false, "error": {"code": "...", "message": "..."}}`。
 - 三支 API 均為唯讀 GET API，不需要登入。
+- 三支 API 均拒絕非 GET 方法，並回傳 HTTP 405。
 
-| HTTP | code | 使用時機 |
-|---|---|---|
-| 400 | `bad_request` | 參數缺漏、格式錯誤或超出允許範圍 |
-| 404 | `not_found` | 查無指定事故 |
-| 405 | `method_not_allowed` | 使用不支援的 HTTP 方法 |
-| 500 | `server_error` | 資料庫或伺服器內部錯誤 |
+各 API 的錯誤處理如下：
+
+| API | HTTP | code | 使用時機 |
+|---|---|---|---|
+| options.php | 405 | `method_not_allowed` | 使用非 GET 方法 |
+| options.php | 500 | `server_error` | 資料庫或伺服器內部錯誤 |
+| accidents.php | 400 | `bad_request` | 參數缺漏、格式錯誤或超出允許範圍 |
+| accidents.php | 405 | `method_not_allowed` | 使用非 GET 方法 |
+| accidents.php | 500 | `server_error` | 資料庫或伺服器內部錯誤 |
+| accident_detail.php | 400 | `bad_request` | ID 缺漏或無效 |
+| accident_detail.php | 404 | `not_found` | 查無指定事故 |
+| accident_detail.php | 405 | `method_not_allowed` | 使用非 GET 方法 |
+| accident_detail.php | 500 | `server_error` | 資料庫或伺服器內部錯誤 |
 
 所有資料庫查詢使用 PDO。使用者輸入的查詢值透過 Prepared Statement 傳入。
 
@@ -114,14 +122,21 @@ GET /api/options.php
 
 ### 篩選規則
 
+- `south`、`west`、`north`、`east` 必須為有效數值，且分別符合緯度 -90 至 90、經度 -180 至 180。
+- `south` 不得大於 `north`，`west` 不得大於 `east`。
+- `mode` 僅接受 `points` 或 `grid`。
+- `year`、`weather`、`party_type` 必須為正整數。
+- `city`、`district` 必須為非空字串；`district` 必須搭配 `city`。
+- `severity` 僅接受 A1、A2，可使用逗號分隔；未提供時預設查詢 A1、A2。
+- `hour_from` 與 `hour_to` 必須一起提供，且起始小時必須小於結束小時。
+- 時間條件採用 `hour_from <= hour < hour_to`，例如 18 至 24 代表 18:00 起至隔日 00:00 前。
 - 經緯度為 `NULL` 的事故不納入地圖結果及 `total`。
-- `hour_from` 與 `hour_to` 必須一起提供。
-- 時間條件採用 `hour_from <= hour < hour_to`。
-- `district` 必須搭配 `city`。
-- `severity` 未提供時，預設查詢 A1、A2。
-- `party_type` 使用 `EXISTS` 查詢 `accidentvehicles`。
-- 最多處理 5000 筆事故或 5000 個網格。
-
+- `party_type` 使用 `EXISTS` 查詢 `accidentvehicles`，判斷事故是否涉及指定車種。
+- `page`、`per_page` 僅適用於 `points` 模式，必須為正整數；預設頁碼為 1、每頁 1000 筆，`per_page` 上限為 1000。
+- `precision` 僅適用於 `grid` 模式，預設為 2，只允許 1、2、3。
+- `points` 模式最多回傳 5000 筆事故；`grid` 模式最多回傳 5000 個網格。
+- `points` 的 `total` 是符合篩選條件的事故總數，即使超過 5000 也會計入；`has_more` 表示在 5000 筆回傳上限內是否還有下一頁。
+- `grid` 的 `total` 是符合條件的事故總數，不是網格數量。
 ### 2.1 `mode=grid` — 網格統計
 
 適用於地圖縮小時，將座標依小數位數分組，統計各區域事故數量。

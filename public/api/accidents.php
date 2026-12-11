@@ -18,6 +18,11 @@ require_once __DIR__ . '/../../include/db.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+    header('Allow: GET');
+    json_error('method_not_allowed', 'Only GET is allowed.', 405);
+}
+
 function accident_bad_request(string $message): never
 {
     json_error('bad_request', $message, 400);
