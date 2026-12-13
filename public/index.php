@@ -8,16 +8,12 @@
 
 declare(strict_types=1);
 
-// 只用來讀 .env 設定（saferoad_config），這一頁不會連資料庫
+require_once __DIR__ . '/../include/auth.php';
 require_once __DIR__ . '/../include/db.php';
 
-session_start();
-
-// 登入狀態：Session 欄位名稱待會員系統（陳姿羽）確認，
-// 目前先假設登入後會設定 $_SESSION['user_id'] 與 $_SESSION['username']。
-$userId = $_SESSION['user_id'] ?? null;
+// 首頁和會員 API 共用登入判斷，會員名稱仍從 Session 讀取。
+$loggedIn = is_logged_in();
 $username = $_SESSION['username'] ?? null;
-$loggedIn = $userId !== null;
 
 // 資料來源由 .env 的 DATA_SOURCE 明確指定：
 //   mock = 示範資料（預設，後端 API 完成前使用）
@@ -34,6 +30,7 @@ $config = [
     'mock' => $useMock,
     'mockData' => 'assets/mock/demo-data.json',
     'loggedIn' => $loggedIn,
+    'savedFilterCsrfToken' => $loggedIn ? csrf_token() : null,
 ];
 
 function e(?string $text): string
@@ -69,9 +66,13 @@ function e(?string $text): string
         <li class="nav-item"><a class="nav-link" href="member.php">會員中心</a></li>
       </ul>
       <?php if ($loggedIn): ?>
-        <span class="navbar-text small"><?= e($username ?? '會員') ?></span>
+        <span class="navbar-text small"><?= e(is_string($username) ? $username : '會員') ?></span>
+        <form class="ms-md-2" method="post" action="logout.php<?= ($_GET['mock'] ?? null) === '1' ? '?mock=1' : '' ?>">
+          <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+          <button class="btn btn-outline-secondary btn-sm" type="submit">登出</button>
+        </form>
       <?php else: ?>
-        <a class="btn btn-outline-secondary btn-sm" href="login.php">登入／註冊</a>
+        <a class="btn btn-outline-secondary btn-sm" href="login.php<?= ($_GET['mock'] ?? null) === '1' ? '?mock=1' : '' ?>">登入／註冊</a>
       <?php endif; ?>
     </div>
   </div>

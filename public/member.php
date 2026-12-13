@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../include/layout.php';
-if (!use_mock() && !isset($_SESSION['user_id'])) {
+$loggedIn = is_logged_in();
+if (!use_mock() && !$loggedIn) {
     header('Location: login.php?back=member.php');
     exit;
 }
@@ -19,8 +20,13 @@ page_header('會員中心', 'member.php');
       <button class="btn btn-primary btn-sm">儲存</button> <span class="small text-success" id="profileMsg"></span>
     </form>
   </div>
-  <div class="tab-pane fade" id="tab-filters">
-    <p class="small text-muted">新增方式：在<a href="index.php">事故地圖</a>設定條件後按「收藏目前條件」。</p>
+  <div class="tab-pane fade" id="tab-filters" data-account="<?= $loggedIn ? '1' : '0' ?>"
+       data-csrf-token="<?= e($loggedIn ? csrf_token() : null) ?>">
+    <?php if ($loggedIn): ?>
+      <p class="small text-muted">在<a href="index.php<?= mock_requested() ? '?mock=1' : '' ?>">事故地圖</a>設定條件後按「收藏目前條件」。收藏會存到你的會員帳號。</p>
+    <?php else: ?>
+      <p class="small text-muted">目前是瀏覽器中的示範收藏。登入後可查看會員帳號的收藏。</p>
+    <?php endif; ?>
     <div id="filterList"></div>
   </div>
   <div class="tab-pane fade" id="tab-lists">

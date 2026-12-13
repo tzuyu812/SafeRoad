@@ -588,15 +588,18 @@
       event.preventDefault();
       const name = $('filterName').value.trim();
       if (!name) return;
-      if (cfg.mock) {
-        modal.hide();
-        showToast('示範模式不會儲存；收藏功能需等 api/filters.php 完成後才能使用。');
+      if (!cfg.savedFilterCsrfToken) {
+        showToast('無法驗證收藏請求，請重新整理或登入後再試。');
         return;
       }
       try {
         const res = await fetch(`${cfg.apiBase}filters.php`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-Token': cfg.savedFilterCsrfToken,
+          },
           body: JSON.stringify({ name, filter: state.filters }),
         });
         const body = await res.json().catch(() => ({}));

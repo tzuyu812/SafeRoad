@@ -194,7 +194,7 @@ index.php?year=2023&city=臺北市&severity=A1,A2&hour_from=18&hour_to=24&weathe
 - 「收藏條件」存進 SavedFilters.filter_json 的就是這組參數（JSON 物件）。
 - 會員中心「我的篩選條件」按「套用」時，把 filter_json 轉成網址參數，連到 `index.php?...` 即可。
 
-前端送出的收藏格式（`POST api/filters.php`，**待陳姿羽確認**）：
+地圖目前透過 `POST api/filters.php` 儲存最後一次已套用的條件。請先按「套用篩選」再收藏。完整格式與權限見 [收藏篩選條件 API](filters.md)。
 
 ```json
 {"name": "晚間雨天機車", "filter": {"year": 2023, "city": "臺北市", "severity": "A1,A2", "hour_from": 18, "hour_to": 24, "weather": 3, "party_type": 1}}

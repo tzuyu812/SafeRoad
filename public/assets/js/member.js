@@ -39,6 +39,12 @@
   }
 
   async function call(path, method = 'GET', body) {
+    const filterPane = $('tab-filters');
+    if (path.split('?')[0] === 'filters.php' && filterPane.dataset.account === '1') {
+      // 會員收藏走帳號的 API，事故地圖和其他示範功能仍沿用原設定。
+      const headers = method === 'GET' ? {} : { 'X-CSRF-Token': filterPane.dataset.csrfToken };
+      return api(path, { method, body, headers });
+    }
     if (!cfg.mock) return api(path, { method, body });
     const result = mockCall(path, method, body);
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 無法儲存時略過 */ }
@@ -61,8 +67,9 @@
 
   const modal = new bootstrap.Modal($('editModal'));
   let onSave;
-  function edit(title, value, save) {
+  function edit(title, value, save, maxLength = 200) {
     $('editTitle').textContent = title;
+    $('editValue').maxLength = maxLength;
     $('editValue').value = value || '';
     onSave = save;
     modal.show();
@@ -85,7 +92,7 @@
   function mapUrl(filter) {
     const obj = typeof filter === 'string' ? JSON.parse(filter) : filter;
     const params = new URLSearchParams(obj);
-    if (new URLSearchParams(window.location.search).has('mock')) params.set('mock', '1');
+    if (new URLSearchParams(window.location.search).get('mock') === '1') params.set('mock', '1');
     return `index.php?${params}`;
   }
 
@@ -99,7 +106,7 @@
         button('改名', 'secondary', () => edit('修改名稱', f.name, async (name) => {
           await call(`filters.php?id=${f.id}`, 'PUT', { name });
           await loadFilters();
-        })),
+        }, 50)),
         button('刪除', 'danger', () => remove(`刪除「${f.name}」？`, `filters.php?id=${f.id}`, loadFilters))));
     }) : [el('p', 'text-muted', '還沒有收藏條件')]));
   }

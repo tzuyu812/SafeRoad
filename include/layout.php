@@ -2,25 +2,32 @@
 /** 統計、比較、會員中心共用版面（負責：E）。導覽列與 public/index.php 一致。 */
 declare(strict_types=1);
 
-require_once __DIR__ . '/db.php';
-session_start();
+require_once __DIR__ . '/auth.php';
+start_session();
 
 function e(?string $text): string
 {
     return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
 }
 
-/** 與首頁相同的規則：.env 的 DATA_SOURCE，或網址 ?mock=1 */
+// 使用設定的資料來源，也可用 ?mock=1 暫時切到示範資料。
 function use_mock(): bool
 {
-    return strtolower(saferoad_config('DATA_SOURCE', 'mock')) !== 'api' || isset($_GET['mock']);
+    return strtolower(saferoad_config('DATA_SOURCE', 'mock')) !== 'api' || mock_requested();
+}
+
+function mock_requested(): bool
+{
+    return ($_GET['mock'] ?? null) === '1';
 }
 
 function page_header(string $title, string $active): void
 {
-    $loggedIn = isset($_SESSION['user_id']);
+    $loggedIn = is_logged_in();
+    $username = $_SESSION['username'] ?? null;
     $links = ['index.php' => '事故地圖', 'stats.php' => '統計分析', 'compare.php' => '年份比較', 'member.php' => '會員中心'];
-    $q = isset($_GET['mock']) ? '?mock=1' : '';
+    $mockRequested = mock_requested();
+    $q = $mockRequested ? '?mock=1' : '';
     ?>
 <!doctype html>
 <html lang="zh-Hant">
@@ -47,9 +54,13 @@ function page_header(string $title, string $active): void
         <?php endforeach; ?>
       </ul>
       <?php if ($loggedIn): ?>
-        <span class="navbar-text small"><?= e($_SESSION['username'] ?? '會員') ?></span>
+        <span class="navbar-text small"><?= e(is_string($username) ? $username : '會員') ?></span>
+        <form class="ms-md-2" method="post" action="logout.php<?= e($q) ?>">
+          <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+          <button class="btn btn-outline-secondary btn-sm" type="submit">登出</button>
+        </form>
       <?php else: ?>
-        <a class="btn btn-outline-secondary btn-sm" href="login.php?back=<?= e($active) ?>">登入／註冊</a>
+        <a class="btn btn-outline-secondary btn-sm" href="login.php?back=<?= e($active) ?><?= $mockRequested ? '&amp;mock=1' : '' ?>">登入／註冊</a>
       <?php endif; ?>
     </div>
   </div>
