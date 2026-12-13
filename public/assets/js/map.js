@@ -31,7 +31,6 @@
     request: null,        // 進行中的請求，用來取消舊請求
     gridMax: 1,           // 區域統計圓點大小的基準
     loaded: null,         // 最近一次載入完成的範圍與條件，用來判斷是否需要重新載入
-    popupDetail: null,    // 目前彈窗顯示的事故詳細資料
   };
 
   // ---------- 畫面元素 ----------
@@ -99,12 +98,17 @@
       Object.entries(params || {}).forEach(([key, value]) => {
         if (value !== '' && value !== null && value !== undefined) url.searchParams.set(key, value);
       });
+      const headers = { Accept: 'application/json' };
+      if (payload !== undefined && path === 'watchlists.php') {
+        if (!cfg.watchlistCsrfToken) throw apiError('請重新登入後再試一次', 403, 'forbidden');
+        headers['X-CSRF-Token'] = cfg.watchlistCsrfToken;
+      }
       const res = await fetch(url, payload === undefined
-        ? { signal, headers: { Accept: 'application/json' } }
+        ? { signal, headers }
         : {
           method: 'POST',
           signal,
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
       let body;
@@ -557,6 +561,8 @@
   }
 
   // ---------- 事故詳細資訊 ----------
+  let openWatchlist = null;
+
   function openDetail(marker, id) {
     const popup = L.popup({ maxWidth: 300 })
       .setLatLng(marker.getLatLng())
@@ -565,12 +571,18 @@
 
     api.detail(id)
       .then((d) => {
-        state.popupDetail = d;  // 「加入關注清單」會用到這筆的地點
+        if (!popup.isOpen()) return;
         popup.setContent(detailHtml(d));
+        // 按鈕只使用這個彈窗的明細，其他查詢回來也不會蓋掉。
+        popup.getElement()?.querySelector('[data-add-watchlist]')?.addEventListener('click', () => {
+          if (popup.isOpen()) openWatchlist?.(d);
+        });
       })
-      .catch((err) => popup.setContent(
-        `<div class="accident-popup"><span class="popup-error">無法載入事故資料：${escapeHtml(err.message)}</span></div>`,
-      ));
+      .catch((err) => {
+        if (popup.isOpen()) popup.setContent(
+          `<div class="accident-popup"><span class="popup-error">無法載入事故資料：${escapeHtml(err.message)}</span></div>`,
+        );
+      });
   }
 
   function detailHtml(d) {
@@ -598,11 +610,20 @@
 
   // 關注清單存的是「地點」（location_id），同一地點的不同事故會加到同一個項目
   function watchlistButtonHtml(d) {
-    if (!isPositiveId(toNumber(d.location_id))) return '';
+    if (watchlistLocation(d) === null) return '';
     if (!cfg.loggedIn) {
       return '<a class="popup-action-link" href="login.php">登入後可將此地點加入關注清單</a>';
     }
     return '<button type="button" class="btn btn-outline-primary btn-sm w-100 popup-action" data-add-watchlist>＋ 加入關注清單</button>';
+  }
+
+  function watchlistLocation(d) {
+    if (cfg.mock) {
+      const id = d.mock_location_id;
+      return typeof id === 'string' && id.startsWith('demo:') ? id : null;
+    }
+    const id = toNumber(d.location_id);
+    return isPositiveId(id) ? id : null;
   }
 
   function isPositiveId(n) {
@@ -661,8 +682,8 @@
     const submitBtn = $('watchlistSubmit');
     const newChoice = $('watchlistNewChoice');
     const newName = $('watchlistNewName');
-    let target = null;  // { locationId, label }
-    let busy = false;
+    let target = null;
+    $('watchlistModal').addEventListener('hide.bs.modal', () => { target = null; });
 
     const showError = (message) => {
       $('watchlistError').textContent = message;
@@ -676,7 +697,7 @@
 
     const updateSubmit = () => {
       const choice = selectedChoice();
-      submitBtn.disabled = busy || !choice || (choice === 'new' && !newName.value.trim());
+      submitBtn.disabled = !target?.ready || target.busy || !choice || (choice === 'new' && !newName.value.trim());
     };
 
     function renderLists(lists) {
@@ -714,11 +735,14 @@
       updateSubmit();
     }
 
-    async function loadLists() {
+    async function loadLists(current) {
+      current.ready = false;
+      updateSubmit();
       $('watchlistChoices').hidden = true;
       $('watchlistStatus').textContent = '載入清單中…';
       try {
-        const data = await api.watchlists(target.locationId);
+        const data = await api.watchlists(current.locationId);
+        if (target !== current) return;
         const raw = Array.isArray(data && data.watchlists) ? data.watchlists : [];
         const lists = raw.flatMap((w) => {
           const id = toNumber(w && w.id);
@@ -730,30 +754,28 @@
             contains: w.contains === true || w.contains === 1 || w.contains === '1',
           }];
         });
+        current.ready = true;
         renderLists(lists);
       } catch (err) {
+        if (target !== current) return;
         $('watchlistStatus').textContent = '';
         showError(err.status === 401 ? '登入已過期，請重新登入。' : `無法載入關注清單：${err.message}`);
       }
     }
 
-    // 彈窗是事後產生的，用事件委派接住按鈕。Leaflet 會擋下彈窗內點擊的冒泡，
-    // 所以用捕獲階段（第三個參數 true）在事件往下傳時先接住。
-    $('map').addEventListener('click', (event) => {
-      if (!event.target.closest('[data-add-watchlist]')) return;
-      const d = state.popupDetail;
-      const locationId = d && toNumber(d.location_id);
-      if (!isPositiveId(locationId)) return;
-      target = { locationId, label: `${d.city || ''}${d.district || ''} ${d.address || ''}`.trim() };
-      $('watchlistTarget').textContent = `地點：${target.label}`;
+    openWatchlist = (d) => {
+      const locationId = watchlistLocation(d);
+      if (locationId === null) return;
+      target = { locationId, ready: false, busy: false };
+      const label = `${d.city || ''}${d.district || ''} ${d.address || ''}`.trim();
+      $('watchlistTarget').textContent = '地點：' + label;
       showError('');
       newName.value = '';
       newChoice.checked = false;
-      busy = false;
       updateSubmit();
       modal.show();
-      loadLists();
-    }, true);
+      loadLists(target);
+    };
 
     wlForm.addEventListener('change', updateSubmit);
     // 點名稱欄或開始打字，就自動選「建立新清單」
@@ -767,8 +789,9 @@
     wlForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const choice = selectedChoice();
-      if (!target || !choice || busy) return;
-      busy = true;
+      const current = target;
+      if (!current?.ready || !choice || current.busy) return;
+      current.busy = true;
       updateSubmit();
       showError('');
 
@@ -779,6 +802,8 @@
           const name = newName.value.trim();
           if (!name || name.length > 50) throw Object.assign(new Error('清單名稱需為 1–50 字'), { status: 400 });
           const created = await api.createWatchlist(name);
+          // 已關閉的視窗不繼續加入地點。
+          if (target !== current) return;
           listId = toNumber(created && created.id);
           if (!isPositiveId(listId)) throw new Error('建立清單後沒有取得清單編號');
           listName = name;
@@ -786,22 +811,24 @@
           const label = wlForm.querySelector(`input[value="${listId}"]`)?.closest('label');
           listName = label ? label.querySelector('.text-truncate').textContent : '';
         }
-        await api.addToWatchlist(listId, target.locationId);
+        await api.addToWatchlist(listId, current.locationId);
+        if (target !== current) return;
         modal.hide();
         showToast(`已將此地點加入「${listName}」${cfg.mock ? '（示範模式，重新整理後會消失）' : ''}`);
       } catch (err) {
+        if (target !== current) return;
         if (err.status === 409 || err.code === 'already_exists') {
           showError('這個地點已經在該清單裡了。');
-          loadLists();
+          loadLists(current);
         } else if (err.status === 401) {
           showError('登入已過期，請重新登入後再試一次。');
         } else {
           showError(`加入失敗：${err.message}`);
-          if (choice === 'new') loadLists();  // 清單可能已建立，重新整理選項
+          if (choice === 'new') loadLists(current);  // 清單可能已建立，重新整理選項
         }
       } finally {
-        busy = false;
-        updateSubmit();
+        current.busy = false;
+        if (target === current) updateSubmit();
       }
     });
   }

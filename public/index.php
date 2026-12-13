@@ -36,6 +36,11 @@ $config = [
     'loggedIn' => $loggedIn,
 ];
 
+// 使用與會員 API 相同的 Session token，示範模式不需要送出。
+if ($loggedIn && !$useMock) {
+    $config['watchlistCsrfToken'] = $_SESSION['csrf_token'] ??= bin2hex(random_bytes(32));
+}
+
 function e(?string $text): string
 {
     return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');

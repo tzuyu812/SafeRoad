@@ -18,18 +18,6 @@ window.createMockApi = function createMockApi(dataUrl) {
   let nextWatchlistId = 3;
   let nextItemId = 1;
 
-  // 同一個座標視為同一個地點（真實資料裡 location_id 由 Locations 表決定）
-  function locationIdOf(data, item) {
-    if (!data.locationIds) {
-      data.locationIds = new Map();
-      data.accidents.forEach((a) => {
-        const key = `${a.lat},${a.lng}`;
-        if (!data.locationIds.has(key)) data.locationIds.set(key, a.id);
-      });
-    }
-    return data.locationIds.get(`${item.lat},${item.lng}`);
-  }
-
   function mockError(status, code, message) {
     const err = new Error(message);
     err.status = status;
@@ -128,7 +116,8 @@ window.createMockApi = function createMockApi(dataUrl) {
         city: item.city,
         district: item.district,
         address: `示範路段（假資料 #${item.id}）`,
-        location_id: locationIdOf(data, item),
+        // 同座標共用示範識別碼，與資料庫 ID 分開。
+        mock_location_id: `demo:${item.lat},${item.lng}`,
         weather: weather ? weather.name : '',
         light: item.light,
         road_type: item.road_type,
@@ -149,7 +138,7 @@ window.createMockApi = function createMockApi(dataUrl) {
           id: w.id,
           name: w.name,
           item_count: w.locations.size,
-          contains: locationId ? w.locations.has(Number(locationId)) : false,
+          contains: w.locations.has(locationId),
         })),
       };
     },
@@ -167,9 +156,12 @@ window.createMockApi = function createMockApi(dataUrl) {
       await delay(150);
       const list = watchlists.find((w) => w.id === Number(watchlistId));
       if (!list) throw mockError(404, 'not_found', '找不到這個關注清單');
-      if (list.locations.has(Number(locationId))) throw mockError(409, 'already_exists', '這個地點已經在清單裡');
-      list.locations.add(Number(locationId));
-      return { item_id: nextItemId++, watchlist_id: list.id, location_id: Number(locationId) };
+      if (typeof locationId !== 'string' || !locationId.startsWith('demo:')) {
+        throw mockError(400, 'bad_request', '無效的示範地點');
+      }
+      if (list.locations.has(locationId)) throw mockError(409, 'already_exists', '這個地點已經在清單裡');
+      list.locations.add(locationId);
+      return { item_id: nextItemId++, watchlist_id: list.id, mock_location_id: locationId };
     },
   };
 };
