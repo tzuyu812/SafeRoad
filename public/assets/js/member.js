@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const { cfg, $, api } = window.SR;
+  const account = $('tab-filters').dataset;
 
   // ---------- 示範模式：存在瀏覽器 localStorage ----------
   const KEY = 'saferoad-member-demo';
@@ -39,10 +40,10 @@
   }
 
   async function call(path, method = 'GET', body) {
-    const filterPane = $('tab-filters');
-    if (path.split('?')[0] === 'filters.php' && filterPane.dataset.account === '1') {
-      // 會員收藏走帳號的 API，事故地圖和其他示範功能仍沿用原設定。
-      const headers = method === 'GET' ? {} : { 'X-CSRF-Token': filterPane.dataset.csrfToken };
+    const file = path.split('?')[0];
+    if (account.account === '1' && (file === 'filters.php' || file === 'watchlists.php')) {
+      // 收藏和關注清單走會員 API，其他功能沿用原本的資料來源。
+      const headers = method === 'GET' ? {} : { 'X-CSRF-Token': account.csrfToken };
       return api(path, { method, body, headers });
     }
     if (!cfg.mock) return api(path, { method, body });
@@ -68,6 +69,7 @@
   const modal = new bootstrap.Modal($('editModal'));
   let onSave;
   function edit(title, value, save, maxLength = 200) {
+    $('watchListEditError').hidden = true;
     $('editTitle').textContent = title;
     $('editValue').maxLength = maxLength;
     $('editValue').value = value || '';
@@ -78,8 +80,7 @@
     ev.preventDefault();
     const value = $('editValue').value.trim();
     if (!value) return;
-    await onSave(value);
-    modal.hide();
+    if (await onSave(value) !== false) modal.hide();
   });
 
   async function remove(message, path, reload) {
@@ -111,24 +112,73 @@
     }) : [el('p', 'text-muted', '還沒有收藏條件')]));
   }
 
-  async function loadLists() {
-    const lists = await call('watchlists.php');
+  let changingLists = false;
+
+  function listStatus(message, style = 'muted') {
+    const status = $('watchListStatus');
+    status.textContent = message;
+    status.className = `small text-${style}`;
+    status.hidden = !message;
+  }
+
+  async function changeLists(path, method, body, success) {
+    if (changingLists) return false;
+    changingLists = true;
+    listStatus('正在處理關注清單…');
+    try {
+      await call(path, method, body);
+      await loadLists(success);
+      return true;
+    } catch (err) {
+      const message = `操作失敗：${err.message}`;
+      listStatus(message, 'danger');
+      if (method === 'PUT') {
+        $('watchListEditError').textContent = message;
+        $('watchListEditError').hidden = false;
+      }
+      return false;
+    } finally {
+      changingLists = false;
+    }
+  }
+
+  async function loadLists(success = '') {
+    listStatus('正在載入關注清單…');
+    try {
+      renderLists(await call('watchlists.php'));
+      listStatus(success, 'success');
+    } catch (err) {
+      const prefix = success ? `${success} ` : '';
+      listStatus(`${prefix}無法載入關注清單：${err.message}`, 'danger');
+    }
+  }
+
+  function renderLists(lists) {
     $('watchLists').replaceChildren(...(lists.length ? lists.map((list) => el('div', 'box mb-2',
       el('div', 'row-item', el('strong', '', list.name), el('span', '',
-        button('改名', 'secondary', () => edit('修改清單名稱', list.name, async (name) => {
-          await call(`watchlists.php?id=${list.id}`, 'PUT', { name });
-          await loadLists();
-        })),
-        button('刪除清單', 'danger', () => remove(`刪除「${list.name}」？`, `watchlists.php?id=${list.id}`, loadLists)))),
+        button('改名', 'secondary', () => edit('修改清單名稱', list.name, (name) =>
+          changeLists(`watchlists.php?id=${list.id}`, 'PUT', { name }, '已修改清單名稱。'), 50)),
+        button('刪除清單', 'danger', () => {
+          if (window.confirm(`刪除「${list.name}」？`)) {
+            changeLists(`watchlists.php?id=${list.id}`, 'DELETE', undefined, '已刪除清單。');
+          }
+        }))),
       ...(list.items.length ? list.items.map((item) => el('div', 'row-item border-top mt-2 pt-2',
-        el('span', '', item.address, el('div', 'small text-muted', item.note || '（無備註）')),
+        el('span', '', item.address || '（無地址）',
+          el('div', 'small text-muted', account.account === '1' ? '備註尚未開放' : item.note || '（無備註）')),
         el('span', '',
-          button(item.note ? '修改備註' : '新增備註', 'secondary', () => edit('地點備註', item.note, async (note) => {
-            await call(`notes.php?item_id=${item.id}`, 'PUT', { note });
-            await loadLists();
-          })),
-          ...(item.note ? [button('刪除備註', 'danger', () => remove('刪除這則備註？', `notes.php?item_id=${item.id}`, loadLists))] : []),
-          button('移除地點', 'danger', () => remove('從清單移除此地點？', `watchlists.php?item_id=${item.id}`, loadLists)))))
+          ...(account.account === '1' ? [] : [
+            button(item.note ? '修改備註' : '新增備註', 'secondary', () => edit('地點備註', item.note, async (note) => {
+              await call(`notes.php?item_id=${item.id}`, 'PUT', { note });
+              await loadLists();
+            })),
+            ...(item.note ? [button('刪除備註', 'danger', () => remove('刪除這則備註？', `notes.php?item_id=${item.id}`, loadLists))] : []),
+          ]),
+          button('移除地點', 'danger', () => {
+            if (window.confirm('從清單移除此地點？')) {
+              changeLists(`watchlists.php?item_id=${item.id}`, 'DELETE', undefined, '已移除地點。');
+            }
+          }))))
         : [el('p', 'text-muted small mb-0', '清單內還沒有地點')]))) : [el('p', 'text-muted', '還沒有關注清單')]));
   }
 
@@ -136,9 +186,9 @@
     ev.preventDefault();
     const name = $('listName').value.trim();
     if (!name) return;
-    await call('watchlists.php', 'POST', { name });
-    $('listName').value = '';
-    await loadLists();
+    if (await changeLists('watchlists.php', 'POST', { name }, '已建立關注清單。')) {
+      $('listName').value = '';
+    }
   });
 
   $('profileForm').addEventListener('submit', async (ev) => {

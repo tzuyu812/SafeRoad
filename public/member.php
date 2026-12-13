@@ -30,17 +30,24 @@ page_header('會員中心', 'member.php');
     <div id="filterList"></div>
   </div>
   <div class="tab-pane fade" id="tab-lists">
+    <?php if (!$loggedIn): ?>
+      <p class="small text-muted">目前是瀏覽器中的示範清單。登入後可查看會員帳號的關注清單。</p>
+    <?php endif; ?>
     <form class="input-group mb-3" id="listForm">
       <input class="form-control" id="listName" maxlength="50" required placeholder="新清單名稱">
       <button class="btn btn-primary">新增清單</button>
     </form>
+    <p class="small" id="watchListStatus" role="status" hidden></p>
     <div id="watchLists"></div>
   </div>
 </div>
 <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="editForm">
     <div class="modal-header"><h2 class="modal-title h6" id="editTitle"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button></div>
-    <div class="modal-body"><input class="form-control" id="editValue" maxlength="200" aria-labelledby="editTitle" required></div>
+    <div class="modal-body">
+      <input class="form-control" id="editValue" maxlength="200" aria-labelledby="editTitle" required>
+      <p class="small text-danger mb-0 mt-2" id="watchListEditError" role="alert" hidden></p>
+    </div>
     <div class="modal-footer"><button class="btn btn-primary btn-sm">儲存</button></div>
   </form></div>
 </div>
