@@ -207,3 +207,16 @@ body.map-page {
 .accident-popup ol { margin: 0; padding-left: 1.1rem; }
 .accident-popup .popup-error { color: var(--sr-a1); }
 .leaflet-popup-content { margin: .7rem .85rem; }
+
+/* ---------- 加入關注清單 ---------- */
+.accident-popup .popup-action { margin-top: .6rem; }
+.accident-popup .popup-action-link {
+  display: block;
+  margin-top: .6rem;
+  font-size: .8rem;
+  color: var(--sr-primary);
+}
+.watchlist-target { font-size: .85rem; color: var(--sr-muted); margin-bottom: .75rem; }
+#watchlistOptions .list-group-item,
+.watchlist-new { cursor: pointer; font-size: .9rem; }
+#watchlistOptions .list-group-item:has(input:disabled) { cursor: default; background: var(--sr-panel); }

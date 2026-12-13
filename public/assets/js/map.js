@@ -85,25 +85,56 @@
 
   // ---------- API ----------
   function createHttpApi(base) {
-    async function get(path, params, signal) {
+    // 錯誤帶上 HTTP 狀態碼與 error.code，畫面可以依情況顯示不同訊息（例如 409 已加入）
+    function apiError(message, status, code) {
+      const err = new Error(message);
+      err.status = status;
+      err.code = code;
+      return err;
+    }
+
+    async function send(path, { params, payload, signal } = {}) {
       const url = new URL(base + path, window.location.href);
       Object.entries(params || {}).forEach(([key, value]) => {
         if (value !== '' && value !== null && value !== undefined) url.searchParams.set(key, value);
       });
-      const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+      const headers = { Accept: 'application/json' };
+      if (payload !== undefined && path === 'watchlists.php') {
+        if (!cfg.watchlistCsrfToken) throw apiError('請重新登入後再試一次', 403, 'forbidden');
+        headers['X-CSRF-Token'] = cfg.watchlistCsrfToken;
+      }
+      const res = await fetch(url, payload === undefined
+        ? { signal, headers }
+        : {
+          method: 'POST',
+          signal,
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
       let body;
       try {
         body = await res.json();
       } catch (err) {
-        throw new Error(`伺服器回應格式錯誤（HTTP ${res.status}）`);
+        if (res.status === 404) throw apiError(`找不到 api/${path}，後端可能還沒完成`, 404, 'missing_api');
+        throw apiError(`伺服器回應格式錯誤（HTTP ${res.status}）`, res.status, 'bad_response');
       }
-      if (!body.ok) throw new Error((body.error && body.error.message) || `請求失敗（HTTP ${res.status}）`);
+      if (!body || !body.ok) {
+        const error = (body && body.error) || {};
+        throw apiError(error.message || `請求失敗（HTTP ${res.status}）`, res.status, error.code);
+      }
       return body.data;
     }
+
     return {
-      options: () => get('options.php'),
-      accidents: (params, signal) => get('accidents.php', params, signal),
-      detail: (id) => get('accident_detail.php', { id }),
+      options: () => send('options.php'),
+      accidents: (params, signal) => send('accidents.php', { params, signal }),
+      detail: (id) => send('accident_detail.php', { params: { id } }),
+      // 關注清單：docs/api/watchlists.md
+      watchlists: (locationId) => send('watchlists.php', { params: { location_id: locationId } }),
+      createWatchlist: (name) => send('watchlists.php', { payload: { action: 'create', name } }),
+      addToWatchlist: (watchlistId, locationId) => send('watchlists.php', {
+        payload: { action: 'add_item', watchlist_id: watchlistId, location_id: locationId },
+      }),
     };
   }
 
@@ -530,6 +561,8 @@
   }
 
   // ---------- 事故詳細資訊 ----------
+  let openWatchlist = null;
+
   function openDetail(marker, id) {
     const popup = L.popup({ maxWidth: 300 })
       .setLatLng(marker.getLatLng())
@@ -537,10 +570,19 @@
       .openOn(map);
 
     api.detail(id)
-      .then((d) => popup.setContent(detailHtml(d)))
-      .catch((err) => popup.setContent(
-        `<div class="accident-popup"><span class="popup-error">無法載入事故資料：${escapeHtml(err.message)}</span></div>`,
-      ));
+      .then((d) => {
+        if (!popup.isOpen()) return;
+        popup.setContent(detailHtml(d));
+        // 按鈕只使用這個彈窗的明細，其他查詢回來也不會蓋掉。
+        popup.getElement()?.querySelector('[data-add-watchlist]')?.addEventListener('click', () => {
+          if (popup.isOpen()) openWatchlist?.(d);
+        });
+      })
+      .catch((err) => {
+        if (popup.isOpen()) popup.setContent(
+          `<div class="accident-popup"><span class="popup-error">無法載入事故資料：${escapeHtml(err.message)}</span></div>`,
+        );
+      });
   }
 
   function detailHtml(d) {
@@ -562,7 +604,30 @@
           <dt>道路</dt><dd>${escapeHtml(d.road_type) || '—'}</dd>
           <dt>當事者</dt><dd>${parties ? `<ol>${parties}</ol>` : '—'}</dd>
         </dl>
+        ${watchlistButtonHtml(d)}
       </div>`;
+  }
+
+  // 關注清單存的是「地點」（location_id），同一地點的不同事故會加到同一個項目
+  function watchlistButtonHtml(d) {
+    if (watchlistLocation(d) === null) return '';
+    if (!cfg.loggedIn) {
+      return '<a class="popup-action-link" href="login.php">登入後可將此地點加入關注清單</a>';
+    }
+    return '<button type="button" class="btn btn-outline-primary btn-sm w-100 popup-action" data-add-watchlist>＋ 加入關注清單</button>';
+  }
+
+  function watchlistLocation(d) {
+    if (cfg.mock) {
+      const id = d.mock_location_id;
+      return typeof id === 'string' && id.startsWith('demo:') ? id : null;
+    }
+    const id = toNumber(d.location_id);
+    return isPositiveId(id) ? id : null;
+  }
+
+  function isPositiveId(n) {
+    return Number.isSafeInteger(n) && n > 0;
   }
 
   // ---------- 標記／熱力圖切換 ----------
@@ -608,6 +673,165 @@
         showToast(`已收藏「${name}」，可到會員中心查看。`);
       } catch (err) {
         showToast(`收藏失敗：${err.message}`);
+      }
+    });
+  }
+
+  // ---------- 加入關注清單（登入會員） ----------
+  // API：docs/api/watchlists.md。清單名稱來自使用者輸入，一律用 textContent 放進畫面，不組 HTML。
+  if (cfg.loggedIn && $('watchlistModal')) {
+    const modal = new bootstrap.Modal($('watchlistModal'));
+    const wlForm = $('watchlistForm');
+    const submitBtn = $('watchlistSubmit');
+    const newChoice = $('watchlistNewChoice');
+    const newName = $('watchlistNewName');
+    let target = null;
+    $('watchlistModal').addEventListener('hide.bs.modal', () => { target = null; });
+
+    const showError = (message) => {
+      $('watchlistError').textContent = message;
+      $('watchlistError').hidden = !message;
+    };
+
+    const selectedChoice = () => {
+      const checked = wlForm.querySelector('input[name="watchlistChoice"]:checked');
+      return checked ? checked.value : null;
+    };
+
+    const updateSubmit = () => {
+      const choice = selectedChoice();
+      submitBtn.disabled = !target?.ready || target.busy || !choice || (choice === 'new' && !newName.value.trim());
+    };
+
+    function renderLists(lists) {
+      const box = $('watchlistOptions');
+      box.replaceChildren();
+      lists.forEach((list) => {
+        const label = document.createElement('label');
+        label.className = `list-group-item d-flex align-items-center${list.contains ? ' text-secondary' : ''}`;
+
+        const radio = document.createElement('input');
+        radio.className = 'form-check-input me-2 flex-shrink-0';
+        radio.type = 'radio';
+        radio.name = 'watchlistChoice';
+        radio.value = String(list.id);
+        radio.disabled = list.contains;
+
+        const name = document.createElement('span');
+        name.className = 'flex-grow-1 text-truncate';
+        name.textContent = list.name;
+
+        const note = document.createElement('small');
+        note.className = 'ms-2 text-secondary flex-shrink-0';
+        note.textContent = list.contains ? '已在清單中' : `${formatNumber(list.itemCount)} 個地點`;
+
+        label.append(radio, name, note);
+        box.append(label);
+      });
+      $('watchlistStatus').textContent = lists.length ? '選擇要加入的清單：' : '你還沒有關注清單，先建立一個吧。';
+      $('watchlistChoices').hidden = false;
+
+      // 沒有可選的清單時，直接選「建立新清單」
+      const firstOpen = box.querySelector('input:not(:disabled)');
+      if (firstOpen) firstOpen.checked = true;
+      else newChoice.checked = true;
+      updateSubmit();
+    }
+
+    async function loadLists(current) {
+      current.ready = false;
+      updateSubmit();
+      $('watchlistChoices').hidden = true;
+      $('watchlistStatus').textContent = '載入清單中…';
+      try {
+        const data = await api.watchlists(current.locationId);
+        if (target !== current) return;
+        const raw = Array.isArray(data && data.watchlists) ? data.watchlists : [];
+        const lists = raw.flatMap((w) => {
+          const id = toNumber(w && w.id);
+          if (!isPositiveId(id)) return [];
+          return [{
+            id,
+            name: String((w && w.name) ?? ''),
+            itemCount: toCount(w && w.item_count) ?? 0,
+            contains: w.contains === true || w.contains === 1 || w.contains === '1',
+          }];
+        });
+        current.ready = true;
+        renderLists(lists);
+      } catch (err) {
+        if (target !== current) return;
+        $('watchlistStatus').textContent = '';
+        showError(err.status === 401 ? '登入已過期，請重新登入。' : `無法載入關注清單：${err.message}`);
+      }
+    }
+
+    openWatchlist = (d) => {
+      const locationId = watchlistLocation(d);
+      if (locationId === null) return;
+      target = { locationId, ready: false, busy: false };
+      const label = `${d.city || ''}${d.district || ''} ${d.address || ''}`.trim();
+      $('watchlistTarget').textContent = '地點：' + label;
+      showError('');
+      newName.value = '';
+      newChoice.checked = false;
+      updateSubmit();
+      modal.show();
+      loadLists(target);
+    };
+
+    wlForm.addEventListener('change', updateSubmit);
+    // 點名稱欄或開始打字，就自動選「建立新清單」
+    const chooseNew = () => {
+      newChoice.checked = true;
+      updateSubmit();
+    };
+    newName.addEventListener('focus', chooseNew);
+    newName.addEventListener('input', chooseNew);
+
+    wlForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const choice = selectedChoice();
+      const current = target;
+      if (!current?.ready || !choice || current.busy) return;
+      current.busy = true;
+      updateSubmit();
+      showError('');
+
+      let listId = toNumber(choice);
+      let listName = '';
+      try {
+        if (choice === 'new') {
+          const name = newName.value.trim();
+          if (!name || name.length > 50) throw Object.assign(new Error('清單名稱需為 1–50 字'), { status: 400 });
+          const created = await api.createWatchlist(name);
+          // 已關閉的視窗不繼續加入地點。
+          if (target !== current) return;
+          listId = toNumber(created && created.id);
+          if (!isPositiveId(listId)) throw new Error('建立清單後沒有取得清單編號');
+          listName = name;
+        } else {
+          const label = wlForm.querySelector(`input[value="${listId}"]`)?.closest('label');
+          listName = label ? label.querySelector('.text-truncate').textContent : '';
+        }
+        await api.addToWatchlist(listId, current.locationId);
+        if (target !== current) return;
+        modal.hide();
+        showToast(`已將此地點加入「${listName}」${cfg.mock ? '（示範模式，重新整理後會消失）' : ''}`);
+      } catch (err) {
+        if (target !== current) return;
+        if (err.status === 409 || err.code === 'already_exists') {
+          showError('這個地點已經在該清單裡了。');
+          loadLists(current);
+        } else if (err.status === 401) {
+          showError('登入已過期，請重新登入後再試一次。');
+        } else {
+          showError(`加入失敗：${err.message}`);
+          if (choice === 'new') loadLists(current);  // 清單可能已建立，重新整理選項
+        }
+      } finally {
+        current.busy = false;
+        if (target === current) updateSubmit();
       }
     });
   }
