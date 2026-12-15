@@ -15,7 +15,7 @@ window.SR = (() => {
     try {
       const res = await fetch(cfg.apiBase + path, {
         method,
-        headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }) },
+        headers: { Accept: 'application/json', ...(body && { 'Content-Type': 'application/json' }), ...(method.toUpperCase() !== 'GET' && { 'X-CSRF-TOKEN': cfg.csrfToken }) },
         body: body && JSON.stringify(body),
       });
       if (res.status === 401) {

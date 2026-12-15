@@ -2,8 +2,8 @@
 /** 統計、比較、會員中心共用版面（負責：E）。導覽列與 public/index.php 一致。 */
 declare(strict_types=1);
 
-require_once __DIR__ . '/db.php';
-session_start();
+require_once __DIR__ . '/auth.php';
+start_session();
 
 function e(?string $text): string
 {
@@ -64,7 +64,7 @@ function page_header(string $title, string $active): void
 
 function page_footer(string $script, bool $charts = false): void
 {
-    $config = ['apiBase' => 'api/', 'mock' => use_mock(), 'mockData' => 'assets/mock/demo-data.json'];
+    $config = ['apiBase' => 'api/', 'mock' => use_mock(), 'mockData' => 'assets/mock/demo-data.json', 'csrfToken' => csrf_token()];
     ?>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
