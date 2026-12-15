@@ -77,10 +77,11 @@ function watchlist_details(PDO $pdo, int $userId): array
 {
     $stmt = $pdo->prepare(
         'SELECT w.watchlist_id, w.list_name, wi.item_id, wi.location_id,
-                l.address, l.city, l.district
+                l.address, l.city, l.district, n.note_content
          FROM Watchlists AS w
          LEFT JOIN WatchlistItems AS wi ON wi.watchlist_id = w.watchlist_id
          LEFT JOIN Locations AS l ON l.location_id = wi.location_id
+         LEFT JOIN Notes AS n ON n.item_id = wi.item_id
          WHERE w.user_id = ?
          ORDER BY w.created_at DESC, w.watchlist_id DESC, wi.item_id DESC'
     );
@@ -96,8 +97,7 @@ function watchlist_details(PDO $pdo, int $userId): array
                 'id' => (int) $row['item_id'],
                 'location_id' => $row['location_id'] === null ? null : (int) $row['location_id'],
                 'address' => $address !== '' ? $address : trim(($row['city'] ?? '') . ($row['district'] ?? '')),
-                // 備註依清單項目儲存，目前先回傳 null。
-                'note' => null,
+                'note' => $row['note_content'] ?? null,
             ];
         }
     }
