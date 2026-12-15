@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../include/auth.php';
 header('Cache-Control: no-store');
 
 $userId = require_login();
-$method = $_SERVER['REQUEST_METHOD'];
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
 
 if (!in_array($method, ['PUT', 'DELETE'], true)) {
     header('Allow: PUT, DELETE');
@@ -26,26 +26,18 @@ if ($itemId === false || $itemId === null || $itemId < 1) {
 try {
     $pdo = db();
 
-    // 確認項目屬於目前登入會員，並取得地點 ID。
+    // 確認項目存在，且屬於目前登入會員。
     $stmt = $pdo->prepare(
-        'SELECT wi.location_id
-         FROM watchlistitems wi
-         INNER JOIN watchlists w
-            ON w.watchlist_id = wi.watchlist_id
-         WHERE wi.item_id = ?
-           AND w.user_id = ?'
+        'SELECT wi.item_id
+         FROM WatchlistItems AS wi
+         INNER JOIN Watchlists AS w
+             ON w.watchlist_id = wi.watchlist_id
+         WHERE wi.item_id = ? AND w.user_id = ?'
     );
     $stmt->execute([$itemId, $userId]);
-    $item = $stmt->fetch();
 
-    if (!$item) {
-        json_error('item_not_found', '找不到關注項目', 404);
-    }
-
-    $locationId = $item['location_id'];
-
-    if ($locationId === null) {
-        json_error('location_required', '此項目沒有關聯地點，無法新增地點備註', 422);
+    if (!$stmt->fetch()) {
+        json_error('item_not_found', '找不到此關注項目或沒有權限', 404);
     }
 
     if ($method === 'PUT') {
@@ -56,36 +48,24 @@ try {
         }
 
         $note = trim($body['note']);
+        $noteLength = preg_match_all('/./us', $note);
 
-        if (mb_strlen($note, 'UTF-8') > 2000) {
-            json_error('note_too_long', '備註最多 2000 個字', 422);
+        if ($noteLength === false || $noteLength > 2000) {
+            json_error('invalid_note', '備註不可超過 2000 個字元', 422);
         }
 
-        // 同一會員及地點若已有備註，就更新最新的一筆。
+        if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', $note)) {
+            json_error('invalid_note', '備註不可包含控制字元', 422);
+        }
+
+        // Notes 透過 item_id 關聯，每個項目最多一則備註。
         $stmt = $pdo->prepare(
-            'SELECT note_id
-             FROM notes
-             WHERE user_id = ? AND location_id = ?
-             ORDER BY note_id DESC
-             LIMIT 1'
+            'INSERT INTO Notes (item_id, note_content)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE
+                 note_content = VALUES(note_content)'
         );
-        $stmt->execute([$userId, $locationId]);
-        $existing = $stmt->fetch();
-
-        if ($existing) {
-            $stmt = $pdo->prepare(
-                'UPDATE notes
-                 SET note_content = ?, updated_at = CURRENT_TIMESTAMP
-                 WHERE note_id = ? AND user_id = ?'
-            );
-            $stmt->execute([$note, $existing['note_id'], $userId]);
-        } else {
-            $stmt = $pdo->prepare(
-                'INSERT INTO notes (user_id, location_id, note_content, created_at, updated_at)
-                 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)'
-            );
-            $stmt->execute([$userId, $locationId, $note]);
-        }
+        $stmt->execute([$itemId, $note]);
 
         json_response([
             'ok' => true,
@@ -96,18 +76,26 @@ try {
         ]);
     }
 
-    // 刪除目前會員在此地點的備註。
+    // 僅刪除目前登入會員所擁有項目的備註。
     $stmt = $pdo->prepare(
-        'DELETE FROM notes
-         WHERE user_id = ? AND location_id = ?'
+        'DELETE n
+         FROM Notes AS n
+         INNER JOIN WatchlistItems AS wi
+             ON wi.item_id = n.item_id
+         INNER JOIN Watchlists AS w
+             ON w.watchlist_id = wi.watchlist_id
+         WHERE n.item_id = ? AND w.user_id = ?'
     );
-    $stmt->execute([$userId, $locationId]);
+    $stmt->execute([$itemId, $userId]);
 
     json_response([
         'ok' => true,
-        'data' => ['deleted' => true]
+        'data' => [
+            'item_id' => $itemId,
+            'note' => null
+        ]
     ]);
 
-} catch (Throwable $e) {
-    json_error('server_error', '備註操作失敗', 500);
+} catch (PDOException $e) {
+    json_error('database_error', '備註操作失敗', 500);
 }

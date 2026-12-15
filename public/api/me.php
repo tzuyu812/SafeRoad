@@ -6,11 +6,11 @@ require_once __DIR__ . '/../../include/auth.php';
 header('Cache-Control: no-store');
 
 $userId = require_login();
-$method = $_SERVER['REQUEST_METHOD'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($method === 'GET') {
     $stmt = db()->prepare(
-        'SELECT username, email FROM users WHERE user_id = ?'
+        'SELECT username, email FROM Users WHERE user_id = ?'
     );
     $stmt->execute([$userId]);
     $user = $stmt->fetch();
@@ -59,7 +59,7 @@ if (
 
 try {
     $stmt = db()->prepare(
-        'UPDATE users
+        'UPDATE Users
          SET username = ?, email = ?
          WHERE user_id = ?'
     );
