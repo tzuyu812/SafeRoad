@@ -53,10 +53,15 @@
   }
 
   // 後端檔案還沒併入時會回 404；併入後不用改前端就會啟用。
+  // 2xx 代表可用；405 代表檔案存在但此方法不接受（notes.php 只收 PUT、DELETE）。
+  // 401、403、404、500 與逾時（3 秒）都視為不可用。
   async function hasApi(file) {
     try {
-      const res = await fetch(cfg.apiBase + file, { headers: { Accept: 'application/json' } });
-      return res.status !== 404;
+      const res = await fetch(cfg.apiBase + file, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(3000),
+      });
+      return res.ok || res.status === 405;
     } catch {
       return false;
     }
@@ -238,8 +243,14 @@
 
   loadProfile();
   loadFilters();
-  (async () => {
-    if (loggedIn) notesReady = await hasApi('notes.php');
-    await loadLists();
-  })();
+  loadLists(); // 清單獨立載入，不等 notes.php 探測
+  if (loggedIn) {
+    // 背景探測 notes.php，可用時再重畫清單以顯示備註按鈕
+    hasApi('notes.php').then((ok) => {
+      if (ok) {
+        notesReady = true;
+        loadLists();
+      }
+    });
+  }
 })();
