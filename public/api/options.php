@@ -20,7 +20,7 @@ try {
     // 1. Available years, newest first.
     $yearStmt = $pdo->query("
         SELECT DISTINCT source_year
-        FROM accidents
+        FROM Accidents
         WHERE source_year IS NOT NULL
         ORDER BY source_year DESC
     ");
@@ -35,8 +35,8 @@ try {
         SELECT DISTINCT
             l.city,
             l.district
-        FROM locations AS l
-        INNER JOIN accidents AS a
+        FROM Locations AS l
+        INNER JOIN Accidents AS a
             ON a.location_id = l.location_id
         WHERE l.city IS NOT NULL
           AND l.city <> ''
@@ -73,8 +73,8 @@ try {
             MIN(l.longitude) AS west,
             MAX(l.latitude) AS north,
             MAX(l.longitude) AS east
-        FROM locations AS l
-        INNER JOIN accidents AS a
+        FROM Locations AS l
+        INNER JOIN Accidents AS a
             ON a.location_id = l.location_id
         WHERE l.city IS NOT NULL
           AND l.city <> ''
@@ -103,7 +103,7 @@ try {
         SELECT
             weather_id AS id,
             weather_name AS name
-        FROM weatherconditions
+        FROM WeatherConditions
         ORDER BY weather_id ASC
     ");
 
@@ -121,7 +121,7 @@ try {
             vehicle_type_id AS id,
             vehicle_category AS major,
             vehicle_name AS name
-        FROM vehicletypes
+        FROM VehicleTypes
         ORDER BY vehicle_category ASC, vehicle_type_id ASC
     ");
 

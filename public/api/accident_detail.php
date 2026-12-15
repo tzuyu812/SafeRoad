@@ -11,44 +11,27 @@ require_once __DIR__ . '/../../include/db.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-// ---------------------------------------------------------
-// 1. Validate HTTP method
-// ---------------------------------------------------------
-
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
-
-    json_error(
-        'method_not_allowed',
-        'Only GET requests are allowed',
-        405
-    );
+    json_error('method_not_allowed', 'Only GET requests are allowed', 405);
 }
 
-// ---------------------------------------------------------
-// 2. Validate accident ID
-// ---------------------------------------------------------
+$idParam = $_GET['id'] ?? null;
 
-$id = filter_var(
-    $_GET['id'] ?? null,
-    FILTER_VALIDATE_INT
-);
+if (!is_string($idParam)) {
+    json_error('bad_request', 'A valid positive accident id is required', 400);
+}
+
+$id = filter_var($idParam, FILTER_VALIDATE_INT);
 
 if ($id === false || $id === null || $id < 1) {
-    json_error(
-        'bad_request',
-        'A valid positive accident id is required',
-        400
-    );
+    json_error('bad_request', 'A valid positive accident id is required', 400);
 }
 
 try {
     $pdo = db();
 
-    // -----------------------------------------------------
-    // 3. Query accident details
-    // -----------------------------------------------------
-
+    // Query accident details.
     $sql = "
         SELECT
             a.accident_id AS id,
@@ -64,11 +47,13 @@ try {
             l.city,
             l.district,
             l.address,
-            w.weather_name AS weather
-        FROM accidents a
-        LEFT JOIN locations l
+            w.weather_name AS weather,
+            a.light,
+            a.road_type
+        FROM Accidents a
+        LEFT JOIN Locations l
             ON l.location_id = a.location_id
-        LEFT JOIN weatherconditions w
+        LEFT JOIN WeatherConditions w
             ON w.weather_id = a.weather_id
         WHERE a.accident_id = ?
         LIMIT 1
@@ -80,17 +65,10 @@ try {
     $accident = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$accident) {
-        json_error(
-            'not_found',
-            'Accident not found',
-            404
-        );
+        json_error('not_found', 'Accident not found', 404);
     }
 
-    // -----------------------------------------------------
-    // 4. Query accident parties
-    // -----------------------------------------------------
-
+    // Query accident parties.
     $partySQL = "
         SELECT
             av.party_sequence AS party_no,
@@ -100,8 +78,8 @@ try {
             av.gender,
             av.protective_equipment,
             av.cause
-        FROM accidentvehicles av
-        LEFT JOIN vehicletypes vt
+        FROM AccidentVehicles av
+        LEFT JOIN VehicleTypes vt
             ON vt.vehicle_type_id = av.vehicle_type_id
         WHERE av.accident_id = ?
         ORDER BY av.party_sequence ASC
@@ -121,10 +99,6 @@ try {
     }
     unset($party);
 
-    // -----------------------------------------------------
-    // 5. Format response
-    // -----------------------------------------------------
-
     $data = [
         'id' => (int)$accident['id'],
         'occurred_at' => $accident['occurred_at'],
@@ -138,11 +112,8 @@ try {
             ? (int)$accident['location_id']
             : null,
         'weather' => $accident['weather'],
-
-        // These fields are not currently available in the database.
-        'light' => null,
-        'road_type' => null,
-
+        'light' => $accident['light'],
+        'road_type' => $accident['road_type'],
         'parties' => $parties,
     ];
 

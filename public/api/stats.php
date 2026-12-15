@@ -9,14 +9,27 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $year = trim((string)($_GET['year'] ?? ''));
-    $city = trim((string)($_GET['city'] ?? ''));
+    $yearParam = $_GET['year'] ?? '';
+    $cityParam = $_GET['city'] ?? '';
+
+    if (!is_string($yearParam) || !is_string($cityParam)) {
+        json_error('bad_request', 'year and city must be strings.', 400);
+    }
+
+    $year = trim($yearParam);
+    $city = trim($cityParam);
 
     if ($year !== '' && !preg_match('/^\d{4}$/', $year)) {
         json_error('bad_request', 'Invalid year.', 400);
     }
 
-    if (strlen($city) > 60) {
+    $cityLength = preg_match_all('/./us', $city, $matches);
+
+    if ($cityLength === false) {
+        json_error('bad_request', 'City must be valid UTF-8.', 400);
+    }
+
+    if ($cityLength > 60) {
         json_error('bad_request', 'City is too long.', 400);
     }
 
@@ -52,8 +65,8 @@ try {
             SUM(CASE WHEN a.accident_type = 'A2' THEN 1 ELSE 0 END) AS a2,
             SUM(COALESCE(a.deaths, 0)) AS deaths,
             SUM(COALESCE(a.injuries, 0)) AS injuries
-        FROM accidents a
-        LEFT JOIN locations l ON a.location_id = l.location_id
+        FROM Accidents a
+        LEFT JOIN Locations l ON a.location_id = l.location_id
         {$whereSql}
     ", $params);
 
@@ -67,8 +80,8 @@ try {
         SELECT
             MONTH(a.accident_date) AS month,
             COUNT(*) AS total
-        FROM accidents a
-        LEFT JOIN locations l ON a.location_id = l.location_id
+        FROM Accidents a
+        LEFT JOIN Locations l ON a.location_id = l.location_id
         {$whereSql}
           AND a.accident_date IS NOT NULL
         GROUP BY MONTH(a.accident_date)
@@ -101,8 +114,8 @@ try {
                 ELSE 3
             END AS period,
             COUNT(*) AS total
-        FROM accidents a
-        LEFT JOIN locations l ON a.location_id = l.location_id
+        FROM Accidents a
+        LEFT JOIN Locations l ON a.location_id = l.location_id
         {$whereSql}
           AND a.accident_time IS NOT NULL
         GROUP BY period
@@ -125,12 +138,12 @@ try {
         SELECT
             vt.vehicle_category AS category,
             COUNT(DISTINCT a.accident_id) AS total
-        FROM accidents a
-        INNER JOIN accidentvehicles av
+        FROM Accidents a
+        INNER JOIN AccidentVehicles av
             ON a.accident_id = av.accident_id
-        INNER JOIN vehicletypes vt
+        INNER JOIN VehicleTypes vt
             ON av.vehicle_type_id = vt.vehicle_type_id
-        LEFT JOIN locations l
+        LEFT JOIN Locations l
             ON a.location_id = l.location_id
         {$whereSql}
           AND vt.vehicle_category IS NOT NULL
@@ -149,10 +162,10 @@ try {
         SELECT
             w.weather_name AS weather,
             COUNT(*) AS total
-        FROM accidents a
-        INNER JOIN weatherconditions w
+        FROM Accidents a
+        INNER JOIN WeatherConditions w
             ON a.weather_id = w.weather_id
-        LEFT JOIN locations l
+        LEFT JOIN Locations l
             ON a.location_id = l.location_id
         {$whereSql}
         GROUP BY w.weather_id, w.weather_name
@@ -169,8 +182,8 @@ try {
         SELECT
             l.city AS city,
             COUNT(DISTINCT a.accident_id) AS total
-        FROM accidents a
-        INNER JOIN locations l
+        FROM Accidents a
+        INNER JOIN Locations l
             ON a.location_id = l.location_id
         {$whereSql}
           AND l.city IS NOT NULL

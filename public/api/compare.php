@@ -9,8 +9,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $mode = trim((string)($_GET['mode'] ?? ''));
-    $itemsRaw = trim((string)($_GET['items'] ?? ''));
+    $modeParam = $_GET['mode'] ?? '';
+    $itemsParam = $_GET['items'] ?? '';
+
+    if (!is_string($modeParam) || !is_string($itemsParam)) {
+        json_error('bad_request', 'mode and items must be strings.', 400);
+    }
+
+    $mode = trim($modeParam);
+    $itemsRaw = trim($itemsParam);
 
     if (!in_array($mode, ['year', 'city'], true)) {
         json_error('bad_request', 'mode must be year or city.', 400);
@@ -42,7 +49,13 @@ try {
         }
     } else {
         foreach ($items as $item) {
-            if (mb_strlen($item, 'UTF-8') > 20) {
+            $matched = preg_match_all('/./us', $item, $matches);
+
+            if ($matched === false) {
+                json_error('bad_request', 'City name must be valid UTF-8.', 400);
+            }
+
+            if ($matched > 20) {
                 json_error('bad_request', 'City name is too long.', 400);
             }
         }
@@ -62,7 +75,7 @@ try {
                     COUNT(*) AS accidents,
                     COALESCE(SUM(a.deaths), 0) AS deaths,
                     COALESCE(SUM(a.injuries), 0) AS injuries
-                FROM accidents a
+                FROM Accidents a
                 WHERE a.source_year = ?
             ";
             $value = (int)$item;
@@ -72,8 +85,8 @@ try {
                     COUNT(*) AS accidents,
                     COALESCE(SUM(a.deaths), 0) AS deaths,
                     COALESCE(SUM(a.injuries), 0) AS injuries
-                FROM accidents a
-                INNER JOIN locations l
+                FROM Accidents a
+                INNER JOIN Locations l
                     ON a.location_id = l.location_id
                 WHERE l.city = ?
             ";

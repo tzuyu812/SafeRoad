@@ -5,8 +5,8 @@
 > 本文件依目前實際 PHP 程式及資料庫 Schema 編寫。
 >
 > 實際資料表名稱：
-> `accidents`、`locations`、`accidentvehicles`、
-> `vehicletypes`、`weatherconditions`。
+> `Accidents`、`Locations`、`AccidentVehicles`、
+> `VehicleTypes`、`WeatherConditions`。
 
 ## 共通規則
 
@@ -115,7 +115,7 @@ GET /api/options.php
 | `hour_from` | 否 | `18` | 起始小時，0 至 23 |
 | `hour_to` | 否 | `24` | 結束小時，1 至 24，不包含該小時 |
 | `weather` | 否 | `2` | 天氣 ID |
-| `party_type` | 否 | `1` | 車種 ID，依 `accidentvehicles` 判斷是否涉及該車種 |
+| `party_type` | 否 | `1` | 車種 ID，依 `AccidentVehicles` 判斷是否涉及該車種 |
 | `page` | 否 | `1` | `points` 模式頁碼，從 1 開始 |
 | `per_page` | 否 | `1000` | `points` 模式每頁筆數，上限 1000 |
 | `precision` | 否 | `2` | `grid` 模式座標精度，只允許 1、2、3 |
@@ -131,7 +131,7 @@ GET /api/options.php
 - `hour_from` 與 `hour_to` 必須一起提供，且起始小時必須小於結束小時。
 - 時間條件採用 `hour_from <= hour < hour_to`，例如 18 至 24 代表 18:00 起至隔日 00:00 前。
 - 經緯度為 `NULL` 的事故不納入地圖結果及 `total`。
-- `party_type` 使用 `EXISTS` 查詢 `accidentvehicles`，判斷事故是否涉及指定車種。
+- `party_type` 使用 `EXISTS` 查詢 `AccidentVehicles`，判斷事故是否涉及指定車種。
 - `page`、`per_page` 僅適用於 `points` 模式，必須為正整數；預設頁碼為 1、每頁 1000 筆，`per_page` 上限為 1000。
 - `precision` 僅適用於 `grid` 模式，預設為 2，只允許 1、2、3。
 - `points` 模式最多回傳 5000 筆事故；`grid` 模式最多回傳 5000 個網格。
@@ -287,14 +287,14 @@ GET /api/accident_detail.php?id=2
 |---|---|
 | `id` | `accidents.accident_id` |
 | `occurred_at` | 結合 `accident_date` 與 `accident_time` |
-| `severity` | `accidents.accident_type` |
+| `severity` | `Accidents.accident_type` |
 | `deaths`、`injuries` | 死亡及受傷人數 |
-| `city`、`district`、`address` | `locations` |
+| `city`、`district`、`address` | `Locations` |
 | `location_id` | 地點 ID，可供關注清單功能使用 |
-| `weather` | `weatherconditions.weather_name` |
-| `light` | 目前資料庫沒有此欄位，回傳 `null` |
-| `road_type` | 目前資料庫沒有此欄位，回傳 `null` |
-| `parties` | 事故當事者陣列，來源為 `accidentvehicles` JOIN `vehicletypes` |
+| `weather` | `WeatherConditions.weather_name` |
+| `light` | 來源為 `Accidents.light`，資料為 NULL 時回傳 `null` |
+| `road_type` | 來源為 `Accidents.road_type`，資料為 NULL 時回傳 `null` |
+| `parties` | 事故當事者陣列，來源為 `AccidentVehicles` JOIN `VehicleTypes` |
 
 當事者欄位：
 

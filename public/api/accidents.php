@@ -62,6 +62,11 @@ function accident_positive_int(
         return $default;
     }
 
+    // Reject array parameters before filter_var().
+    if (!is_string($_GET[$name])) {
+        accident_bad_request("Invalid parameter: {$name}");
+    }
+
     $value = filter_var($_GET[$name], FILTER_VALIDATE_INT);
 
     if ($value === false || $value < 1) {
@@ -140,7 +145,7 @@ function accident_build_conditions(array $params): array
         $conditions[] = '
             EXISTS (
                 SELECT 1
-                FROM accidentvehicles av
+                FROM AccidentVehicles av
                 WHERE av.accident_id = a.accident_id
                   AND av.vehicle_type_id = ?
             )
@@ -235,6 +240,10 @@ try {
     $hourTo = null;
 
     if (isset($_GET['hour_from'])) {
+        if (!is_string($_GET['hour_from'])) {
+            accident_bad_request('Invalid hour_from');
+        }
+
         $hourFrom = filter_var(
             $_GET['hour_from'],
             FILTER_VALIDATE_INT
@@ -246,6 +255,10 @@ try {
     }
 
     if (isset($_GET['hour_to'])) {
+        if (!is_string($_GET['hour_to'])) {
+            accident_bad_request('Invalid hour_to');
+        }
+
         $hourTo = filter_var(
             $_GET['hour_to'],
             FILTER_VALIDATE_INT
@@ -270,41 +283,47 @@ try {
     $weather = accident_positive_int('weather');
     $partyType = accident_positive_int('party_type');
 
-    
-$page = 1;
-$perPage = 1000;
-$precision = 2;
+    // ---------------------------------------------------------
+    // 3. Validate pagination and grid precision
+    // ---------------------------------------------------------
 
-// Points mode: validate pagination parameters only.
-if ($mode === 'points') {
-    $page = accident_positive_int('page', 1);
-    $perPage = accident_positive_int('per_page', 1000);
+    $page = 1;
+    $perPage = 1000;
+    $precision = 2;
 
-    if ($perPage > 1000) {
-        accident_bad_request('per_page cannot exceed 1000');
-    }
-}
+    // Points mode: validate pagination parameters only.
+    if ($mode === 'points') {
+        $page = accident_positive_int('page', 1);
+        $perPage = accident_positive_int('per_page', 1000);
 
-// Grid mode: validate precision only.
-if ($mode === 'grid' && isset($_GET['precision'])) {
-    $precisionValue = filter_var(
-        $_GET['precision'],
-        FILTER_VALIDATE_INT
-    );
-
-    if (
-        $precisionValue === false ||
-        !in_array($precisionValue, [1, 2, 3], true)
-    ) {
-        accident_bad_request('precision must be 1, 2, or 3');
+        if ($perPage > 1000) {
+            accident_bad_request('per_page cannot exceed 1000');
+        }
     }
 
-    $precision = $precisionValue;
-}
+    // Grid mode: validate precision only.
+    if ($mode === 'grid' && isset($_GET['precision'])) {
+        if (!is_string($_GET['precision'])) {
+            accident_bad_request('Invalid precision');
+        }
 
+        $precisionValue = filter_var(
+            $_GET['precision'],
+            FILTER_VALIDATE_INT
+        );
+
+        if (
+            $precisionValue === false ||
+            !in_array($precisionValue, [1, 2, 3], true)
+        ) {
+            accident_bad_request('precision must be 1, 2, or 3');
+        }
+
+        $precision = $precisionValue;
+    }
 
     // ---------------------------------------------------------
-    // 3. Build SQL conditions
+    // 4. Build SQL conditions
     // ---------------------------------------------------------
 
     $filters = [
@@ -327,13 +346,13 @@ if ($mode === 'grid' && isset($_GET['precision'])) {
     $pdo = db();
 
     // ---------------------------------------------------------
-    // 4. Count matching accidents
+    // 5. Count matching accidents
     // ---------------------------------------------------------
 
     $countSQL = "
         SELECT COUNT(*)
-        FROM accidents a
-        INNER JOIN locations l
+        FROM Accidents a
+        INNER JOIN Locations l
             ON l.location_id = a.location_id
         {$whereSQL}
     ";
@@ -344,7 +363,7 @@ if ($mode === 'grid' && isset($_GET['precision'])) {
     $total = (int)$countStmt->fetchColumn();
 
     // ---------------------------------------------------------
-    // 5. Grid mode
+    // 6. Grid mode
     // ---------------------------------------------------------
 
     if ($mode === 'grid') {
@@ -356,8 +375,8 @@ if ($mode === 'grid' && isset($_GET['precision'])) {
                 SUM(a.accident_type = 'A1') AS a1,
                 AVG(l.latitude) AS avg_lat,
                 AVG(l.longitude) AS avg_lng
-            FROM accidents a
-            INNER JOIN locations l
+            FROM Accidents a
+            INNER JOIN Locations l
                 ON l.location_id = a.location_id
             {$whereSQL}
             GROUP BY
@@ -394,20 +413,20 @@ if ($mode === 'grid' && isset($_GET['precision'])) {
     }
 
     // ---------------------------------------------------------
-    // 6. Points mode
+    // 7. Points mode
     // ---------------------------------------------------------
 
     $maxResults = 5000;
-$perPage = min($perPage, 1000);
+    $perPage = min($perPage, 1000);
 
-// 先確認頁數是否超過 5000 筆資料的上限，避免 offset 溢位。
-$maxPage = intdiv($maxResults - 1, $perPage) + 1;
+    // Check the page limit before calculating the offset.
+    $maxPage = intdiv($maxResults - 1, $perPage) + 1;
 
-if ($page > $maxPage) {
-    $offset = $maxResults;
-} else {
-    $offset = ($page - 1) * $perPage;
-}
+    if ($page > $maxPage) {
+        $offset = $maxResults;
+    } else {
+        $offset = ($page - 1) * $perPage;
+    }
 
     if ($offset >= $maxResults) {
         json_response([
@@ -432,8 +451,8 @@ if ($page > $maxPage) {
             l.latitude AS lat,
             l.longitude AS lng,
             a.accident_type AS severity
-        FROM accidents a
-        INNER JOIN locations l
+        FROM Accidents a
+        INNER JOIN Locations l
             ON l.location_id = a.location_id
         {$whereSQL}
         ORDER BY a.accident_id ASC
