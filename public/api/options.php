@@ -30,68 +30,33 @@ try {
         $yearStmt->fetchAll(PDO::FETCH_COLUMN)
     );
 
-    // 2. Cities and districts that have accident records.
+    // Collect districts and bounds from the same location scan.
     $districtStmt = $pdo->query("
-        SELECT DISTINCT
-            l.city,
-            l.district
-        FROM Locations AS l
-        INNER JOIN Accidents AS a
-            ON a.location_id = l.location_id
-        WHERE l.city IS NOT NULL
-          AND l.city <> ''
-        ORDER BY l.city ASC, l.district ASC
+        SELECT l.city, l.district,
+               MIN(CASE WHEN l.longitude IS NOT NULL THEN l.latitude END) AS south,
+               MIN(CASE WHEN l.latitude IS NOT NULL THEN l.longitude END) AS west,
+               MAX(CASE WHEN l.longitude IS NOT NULL THEN l.latitude END) AS north,
+               MAX(CASE WHEN l.latitude IS NOT NULL THEN l.longitude END) AS east
+        FROM Locations l
+        WHERE l.city IS NOT NULL AND l.city <> ''
+          AND EXISTS (SELECT 1 FROM Accidents a WHERE a.location_id = l.location_id)
+        GROUP BY l.city, l.district
+        ORDER BY l.city, l.district
     ");
 
     $citiesMap = [];
-
-    foreach ($districtStmt->fetchAll() as $row) {
+    foreach ($districtStmt as $row) {
         $city = $row['city'];
-
-        if (!isset($citiesMap[$city])) {
-            $citiesMap[$city] = [
-                'name' => $city,
-                'districts' => [],
-                'bounds' => null,
-            ];
-        }
-
-        if (
-            $row['district'] !== null &&
-            $row['district'] !== '' &&
-            !in_array($row['district'], $citiesMap[$city]['districts'], true)
-        ) {
+        $citiesMap[$city] ??= ['name' => $city, 'districts' => [], 'bounds' => null];
+        if ($row['district'] !== null && $row['district'] !== '') {
             $citiesMap[$city]['districts'][] = $row['district'];
         }
-    }
-
-    // Calculate accident location bounds for each city.
-    $boundsStmt = $pdo->query("
-        SELECT
-            l.city,
-            MIN(l.latitude) AS south,
-            MIN(l.longitude) AS west,
-            MAX(l.latitude) AS north,
-            MAX(l.longitude) AS east
-        FROM Locations AS l
-        INNER JOIN Accidents AS a
-            ON a.location_id = l.location_id
-        WHERE l.city IS NOT NULL
-          AND l.city <> ''
-          AND l.latitude IS NOT NULL
-          AND l.longitude IS NOT NULL
-        GROUP BY l.city
-    ");
-
-    foreach ($boundsStmt->fetchAll() as $row) {
-        $city = $row['city'];
-
-        if (isset($citiesMap[$city])) {
-            $citiesMap[$city]['bounds'] = [
-                (float)$row['south'],
-                (float)$row['west'],
-                (float)$row['north'],
-                (float)$row['east'],
+        if ($row['south'] !== null) {
+            $bounds = array_map('floatval', [$row['south'], $row['west'], $row['north'], $row['east']]);
+            $old = $citiesMap[$city]['bounds'];
+            $citiesMap[$city]['bounds'] = $old === null ? $bounds : [
+                min($old[0], $bounds[0]), min($old[1], $bounds[1]),
+                max($old[2], $bounds[2]), max($old[3], $bounds[3]),
             ];
         }
     }
@@ -134,6 +99,7 @@ try {
         $partyStmt->fetchAll()
     );
 
+    header('Cache-Control: private, max-age=300');
     json_response([
         'ok' => true,
         'data' => [

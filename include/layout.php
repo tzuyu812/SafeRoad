@@ -25,7 +25,7 @@ function page_header(string $title, string $active): void
 {
     $loggedIn = is_logged_in();
     $username = $_SESSION['username'] ?? null;
-    $links = ['index.php' => '事故地圖', 'stats.php' => '統計分析', 'compare.php' => '年份比較', 'member.php' => '會員中心'];
+    $links = ['index.php' => '事故地圖', 'stats.php' => '統計分析', 'compare.php' => '事故比較', 'member.php' => '會員中心'];
     $mockRequested = mock_requested();
     $q = $mockRequested ? '?mock=1' : '';
     ?>

@@ -113,12 +113,50 @@
     return `index.php?${params}`;
   }
 
+  let filterOptionsRequest;
+  function filterSummary(filter, opt) {
+    const parts = [filter.year && filter.year + ' 年', filter.city, filter.district];
+    if (['A1', 'A2'].includes(filter.severity)) parts.push(filter.severity);
+    if (filter.hour_from != null || filter.hour_to != null) {
+      const hour = (value) => String(value).padStart(2, '0') + ':00';
+      parts.push(hour(filter.hour_from ?? 0) + '–' + hour(filter.hour_to ?? 24));
+    }
+    for (const [key, list, label] of [
+      ['party_type', 'party_types', '車種'], ['weather', 'weather', '天候'],
+    ]) {
+      if (filter[key] == null || filter[key] === '') continue;
+      const item = opt?.[list]?.find((option) => String(option.id) === String(filter[key]));
+      parts.push(item ? [item.major, item.name].filter(Boolean).join('／') : label + ' #' + filter[key]);
+    }
+    return parts.filter(Boolean).join('・') || '未限制篩選條件';
+  }
+
+  function locationLink(item) {
+    const address = item.address || '（無地址）';
+    if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng)
+        || Math.abs(item.lat) > 90 || Math.abs(item.lng) > 180) return address;
+    const query = new URLSearchParams({ loc_lat: item.lat, loc_lng: item.lng });
+    const link = el('a', '', address);
+    link.href = 'index.php?' + query;
+    return link;
+  }
+
   async function loadFilters() {
     const filters = await call('filters.php');
     $('filterList').replaceChildren(...(filters.length ? filters.map((f) => {
       const apply = el('a', 'btn btn-sm btn-primary', '套用');
       apply.href = mapUrl(f.filter);
-      return el('div', 'box row-item mb-2', el('strong', '', f.name), el('span', '',
+      const filter = typeof f.filter === 'string' ? JSON.parse(f.filter) : f.filter;
+      const summary = el('div', 'small text-muted', filterSummary(filter));
+      if (filter.weather || filter.party_type) {
+        const path = loggedIn ? cfg.apiBase + 'options.php' : cfg.mockData;
+        filterOptionsRequest ??= fetch(path)
+          .then((res) => res.ok ? res.json() : null)
+          .then((json) => json?.data ?? json?.options ?? null)
+          .catch(() => null);
+        filterOptionsRequest.then((opt) => { summary.textContent = filterSummary(filter, opt); });
+      }
+      return el('div', 'box row-item mb-2', el('div', '', el('strong', '', f.name), summary), el('span', '',
         apply,
         button('改名', 'secondary', () => edit('修改名稱', f.name, async (name) => {
           await call(`filters.php?id=${f.id}`, 'PUT', { name });
@@ -180,7 +218,7 @@
           }
         }))),
       ...(list.items.length ? list.items.map((item) => el('div', 'row-item border-top mt-2 pt-2',
-        el('span', '', item.address || '（無地址）',
+        el('span', '', locationLink(item),
           el('div', 'small text-muted', notesReady ? item.note || '（無備註）' : '備註尚未開放')),
         el('span', '',
           ...(notesReady ? [

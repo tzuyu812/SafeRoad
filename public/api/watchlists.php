@@ -77,7 +77,7 @@ function watchlist_details(PDO $pdo, int $userId): array
 {
     $stmt = $pdo->prepare(
         'SELECT w.watchlist_id, w.list_name, wi.item_id, wi.location_id,
-                l.address, l.city, l.district, n.note_content
+                l.address, l.city, l.district, l.latitude, l.longitude, n.note_content
          FROM Watchlists AS w
          LEFT JOIN WatchlistItems AS wi ON wi.watchlist_id = w.watchlist_id
          LEFT JOIN Locations AS l ON l.location_id = wi.location_id
@@ -97,6 +97,8 @@ function watchlist_details(PDO $pdo, int $userId): array
                 'id' => (int) $row['item_id'],
                 'location_id' => $row['location_id'] === null ? null : (int) $row['location_id'],
                 'address' => $address !== '' ? $address : trim(($row['city'] ?? '') . ($row['district'] ?? '')),
+                'lat' => $row['latitude'] === null ? null : (float) $row['latitude'],
+                'lng' => $row['longitude'] === null ? null : (float) $row['longitude'],
                 'note' => $row['note_content'] ?? null,
             ];
         }

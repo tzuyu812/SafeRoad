@@ -181,7 +181,7 @@ GET /api/accidents.php?south=20&west=118&north=27&east=123&mode=grid&precision=2
 | `cells[].a1` | 該網格 A1 事故數量 |
 | `cells[].avg_lat`、`cells[].avg_lng` | 網格內事故的平均座標 |
 
-網格最多回傳 5000 筆，依事故數量由大到小排序。
+網格最多回傳 5000 格，依事故數量由大到小排序。超過上限時，各格的 `count` 加總可能小於完整的 `total`。選項回應允許瀏覽器快取五分鐘。
 
 ### 2.2 `mode=points` — 逐筆事故座標
 

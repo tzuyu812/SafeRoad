@@ -349,19 +349,6 @@ try {
     // 5. Count matching accidents
     // ---------------------------------------------------------
 
-    $countSQL = "
-        SELECT COUNT(*)
-        FROM Accidents a
-        INNER JOIN Locations l
-            ON l.location_id = a.location_id
-        {$whereSQL}
-    ";
-
-    $countStmt = $pdo->prepare($countSQL);
-    $countStmt->execute($whereValues);
-
-    $total = (int)$countStmt->fetchColumn();
-
     // ---------------------------------------------------------
     // 6. Grid mode
     // ---------------------------------------------------------
@@ -374,7 +361,8 @@ try {
                 COUNT(*) AS count,
                 SUM(a.accident_type = 'A1') AS a1,
                 AVG(l.latitude) AS avg_lat,
-                AVG(l.longitude) AS avg_lng
+                AVG(l.longitude) AS avg_lng,
+                SUM(COUNT(*)) OVER () AS total
             FROM Accidents a
             INNER JOIN Locations l
                 ON l.location_id = a.location_id
@@ -382,7 +370,7 @@ try {
             GROUP BY
                 ROUND(l.latitude, {$precision}),
                 ROUND(l.longitude, {$precision})
-            ORDER BY count DESC
+            ORDER BY count DESC, lat, lng
             LIMIT 5000
         ";
 
@@ -391,7 +379,9 @@ try {
 
         $cells = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        $total = (int)($cells[0]['total'] ?? 0);
         foreach ($cells as &$cell) {
+            unset($cell['total']);
             $cell['lat'] = (float)$cell['lat'];
             $cell['lng'] = (float)$cell['lng'];
             $cell['avg_lat'] = (float)$cell['avg_lat'];
@@ -415,6 +405,19 @@ try {
     // ---------------------------------------------------------
     // 7. Points mode
     // ---------------------------------------------------------
+
+    $countSQL = "
+        SELECT COUNT(*)
+        FROM Accidents a
+        INNER JOIN Locations l
+            ON l.location_id = a.location_id
+        {$whereSQL}
+    ";
+
+    $countStmt = $pdo->prepare($countSQL);
+    $countStmt->execute($whereValues);
+
+    $total = (int)$countStmt->fetchColumn();
 
     $maxResults = 5000;
     $perPage = min($perPage, 1000);
