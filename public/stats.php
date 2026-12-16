@@ -8,6 +8,8 @@ page_header('統計分析', 'stats.php');
   <div class="col-6 col-md-3"><label class="form-label" for="s-city">縣市</label>
     <select class="form-select form-select-sm" id="s-city"><option value="">全部縣市</option></select></div>
 </form>
+<p id="statsLoading" class="text-secondary" role="status">統計資料載入中…</p>
+<section id="statsResults" aria-label="統計結果" hidden>
 <div class="row g-2 mb-3 text-center">
   <div class="col-4"><div class="box">事故件數<b id="k-total">—</b></div></div>
   <div class="col-4"><div class="box">A1 件數<b id="k-a1">—</b></div></div>
@@ -20,4 +22,5 @@ page_header('統計分析', 'stats.php');
     </div></div>
   <?php endforeach; ?>
 </div>
+</section>
 <?php page_footer('stats.js', true); ?>

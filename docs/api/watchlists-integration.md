@@ -14,7 +14,7 @@
 {
   "ok": true,
   "data": [
-    {"id": 1, "name": "通勤路線", "items": [{"id": 15, "location_id": 123, "address": "示範路段", "note": null}]}
+    {"id": 1, "name": "通勤路線", "items": [{"id": 15, "location_id": 123, "address": "示範路段", "lat": 25.03, "lng": 121.53, "note": null}]}
   ]
 }
 ```
@@ -63,7 +63,7 @@ DELETE 只接受清單 ID 或項目 ID 其中一種。會員中心操作成功�
 
 - 端點沿用 Session 的 `user_id` 及 `require_login()`。查詢及寫入都以本人清單為限，操作項目時透過該項目所屬的清單驗證。新增清單的擁有者由 Session 決定。
 - POST、PUT、DELETE 均用 `csrf_is_valid()` 驗證 `X-CSRF-Token`。會員中心與地圖正式模式都會送出同一個 Session 的 token。
-- Schema 的欄位為 `Watchlists.watchlist_id`、`Watchlists.list_name`，對外映射成 `id`、`name`。會員中心的 `items[].id` 對應 `WatchlistItems.item_id`，`address` 取自 `Locations`。
+- Schema 的欄位為 `Watchlists.watchlist_id`、`Watchlists.list_name`，對外映射成 `id`、`name`。會員中心的 `items[].id` 對應 `WatchlistItems.item_id`，`address`、`lat` 與 `lng` 取自 `Locations`。缺少座標時對應欄位為 `null`，會員中心不提供定位連結。
 - 同一清單重複加入地點時，依 `UNIQUE (watchlist_id, location_id)` 回 409 `already_exists`。清單或項目不存在、非本人資料，或要加入的地點不存在時回 404 `not_found`。
 - 共用錯誤包含 400 `bad_request`、401 `unauthorized`、403 `forbidden`、405 `method_not_allowed` 與 500 `server_error`。刪除遇到外鍵限制時回 409 `conflict`。格式沿用 `{"ok":false,"error":{"code":"…","message":"…"}}`，伺服器錯誤訊息不包含 SQL 或憑證。
 

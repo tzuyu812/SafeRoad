@@ -47,12 +47,27 @@
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
-  map.fitBounds(TAIWAN_BOUNDS);
+  const url = new URLSearchParams(window.location.search);
+  const latParam = url.get('loc_lat');
+  const lngParam = url.get('loc_lng');
+  const lat = Number(latParam);
+  const lng = Number(lngParam);
+  const hasSavedLocation = [latParam, lngParam].every((value) => value?.trim())
+    && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  if (hasSavedLocation) {
+    map.setView([lat, lng], 16);
+    L.marker([lat, lng], { title: '關注清單地點', alt: '關注清單地點', interactive: false, keyboard: false })
+      .addTo(map);
+  } else {
+    map.fitBounds(TAIWAN_BOUNDS);
+  }
 
   // 區域統計圓點也做群聚：靠太近的格子合併，數字相加
   const gridLayer = L.markerClusterGroup({
     showCoverageOnHover: false,
     maxClusterRadius: 45,
+    zoomToBoundsOnClick: false,
+    spiderfyOnMaxZoom: false,
     iconCreateFunction: gridClusterIcon,
   });
   // 逐筆事故的群聚。最大縮放時仍保留群聚：同一個座標可能有好幾件事故，
@@ -65,6 +80,11 @@
     iconCreateFunction: clusterIcon,
   });
   // 熱力圖每次有新資料就重建一層（leaflet.heat 不在地圖上時無法更新，直接重建最穩定）
+  function zoomIntoGrid(center) {
+    map.setView(center, Math.min(map.getZoom() + 2, 15), { animate: false });
+  }
+  gridLayer.on('clusterclick', (event) => zoomIntoGrid(event.layer.getLatLng()));
+
   const HEAT_OPTIONS = {
     radius: 22,
     blur: 18,
@@ -261,6 +281,10 @@
 
   function writeUrl(filters) {
     const params = new URLSearchParams();
+    if (hasSavedLocation) {
+      params.set('loc_lat', lat);
+      params.set('loc_lng', lng);
+    }
     if (cfg.mock && new URLSearchParams(window.location.search).has('mock')) params.set('mock', '1');
     FILTER_KEYS.forEach((key) => {
       if (filters[key] !== undefined && filters[key] !== '') params.set(key, filters[key]);
@@ -469,7 +493,7 @@
       });
       const a1Text = cell.a1 > 0 ? `，其中 A1 ${formatNumber(cell.a1)} 件` : '';
       marker.bindTooltip(`${formatNumber(cell.count)} 件事故${a1Text}<br><small>點一下放大</small>`, { direction: 'top' });
-      marker.on('click', () => map.setView([cell.lat, cell.lng], Math.min(zoom + 2, 15)));
+      marker.on('click', () => zoomIntoGrid([cell.lat, cell.lng]));
       return marker;
     });
     gridLayer.addLayers(markers);
@@ -859,8 +883,11 @@
   (async function init() {
     renderLegend();
     try {
+      setLoading(true);
       state.options = await api.options();
+      setLoading(false);
     } catch (err) {
+      setLoading(false);
       console.error(err);
       showToast(`無法載入篩選選項：${err.message}`);
       $('resultCount').textContent = '無法載入資料';
@@ -875,6 +902,6 @@
     state.filters = readForm();  // 經過表單整理，去掉不存在的選項
     writeUrl(state.filters);
 
-    if (!(state.filters.city && fitCity(state.filters.city))) refresh();
+    if (hasSavedLocation || !(state.filters.city && fitCity(state.filters.city))) refresh();
   }());
 })();

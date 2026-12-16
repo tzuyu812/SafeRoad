@@ -23,7 +23,7 @@ $dataSource = strtolower(saferoad_config('DATA_SOURCE', 'mock'));
 if (!in_array($dataSource, ['mock', 'api'], true)) {
     $dataSource = 'mock';
 }
-$useMock = $dataSource === 'mock' || isset($_GET['mock']);
+$useMock = $dataSource === 'mock' || ($_GET['mock'] ?? null) === '1';
 
 $config = [
     'apiBase' => 'api/',
@@ -67,7 +67,7 @@ function e(?string $text): string
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link active" aria-current="page" href="index.php">事故地圖</a></li>
         <li class="nav-item"><a class="nav-link" href="stats.php">統計分析</a></li>
-        <li class="nav-item"><a class="nav-link" href="compare.php">年份比較</a></li>
+        <li class="nav-item"><a class="nav-link" href="compare.php">事故比較</a></li>
         <li class="nav-item"><a class="nav-link" href="member.php">會員中心</a></li>
       </ul>
       <?php if ($loggedIn): ?>
@@ -179,9 +179,9 @@ function e(?string $text): string
       篩選條件
     </button>
 
-    <div class="map-loading" id="mapLoading" hidden>
+    <div class="map-loading" id="mapLoading" role="status" aria-live="polite" hidden>
       <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-      <span>載入中…</span>
+      <span>正在載入篩選選項或事故資料…</span>
     </div>
 
     <div class="status-bar">

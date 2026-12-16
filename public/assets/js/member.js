@@ -2,6 +2,7 @@
   'use strict';
   const { cfg, $, api } = window.SR;
   const account = $('tab-filters').dataset;
+  const loggedIn = account.account === '1';
 
   // ---------- 示範模式：存在瀏覽器 localStorage ----------
   const KEY = 'saferoad-member-demo';
@@ -40,9 +41,8 @@
   }
 
   async function call(path, method = 'GET', body) {
-    const file = path.split('?')[0];
-    if (account.account === '1' && (file === 'filters.php' || file === 'watchlists.php')) {
-      // 收藏和關注清單走會員 API，其他功能沿用原本的資料來源。
+    if (loggedIn) {
+      // 登入會員一律走正式 API（含 ?mock=1），寫入請求要帶 CSRF token。
       const headers = method === 'GET' ? {} : { 'X-CSRF-Token': account.csrfToken };
       return api(path, { method, body, headers });
     }
@@ -51,6 +51,22 @@
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* 無法儲存時略過 */ }
     return result;
   }
+
+  // 後端檔案還沒併入時會回 404；併入後不用改前端就會啟用。
+  // 2xx 代表可用；405 代表檔案存在但此方法不接受（notes.php 只收 PUT、DELETE）。
+  // 401、403、404、500 與逾時（3 秒）都視為不可用。
+  async function hasApi(file) {
+    try {
+      const res = await fetch(cfg.apiBase + file, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(3000),
+      });
+      return res.ok || res.status === 405;
+    } catch {
+      return false;
+    }
+  }
+  let notesReady = !loggedIn;
 
   // ---------- 畫面 ----------
   function el(tag, className, ...children) {
@@ -97,12 +113,50 @@
     return `index.php?${params}`;
   }
 
+  let filterOptionsRequest;
+  function filterSummary(filter, opt) {
+    const parts = [filter.year && filter.year + ' 年', filter.city, filter.district];
+    if (['A1', 'A2'].includes(filter.severity)) parts.push(filter.severity);
+    if (filter.hour_from != null || filter.hour_to != null) {
+      const hour = (value) => String(value).padStart(2, '0') + ':00';
+      parts.push(hour(filter.hour_from ?? 0) + '–' + hour(filter.hour_to ?? 24));
+    }
+    for (const [key, list, label] of [
+      ['party_type', 'party_types', '車種'], ['weather', 'weather', '天候'],
+    ]) {
+      if (filter[key] == null || filter[key] === '') continue;
+      const item = opt?.[list]?.find((option) => String(option.id) === String(filter[key]));
+      parts.push(item ? [item.major, item.name].filter(Boolean).join('／') : label + ' #' + filter[key]);
+    }
+    return parts.filter(Boolean).join('・') || '未限制篩選條件';
+  }
+
+  function locationLink(item) {
+    const address = item.address || '（無地址）';
+    if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng)
+        || Math.abs(item.lat) > 90 || Math.abs(item.lng) > 180) return address;
+    const query = new URLSearchParams({ loc_lat: item.lat, loc_lng: item.lng });
+    const link = el('a', '', address);
+    link.href = 'index.php?' + query;
+    return link;
+  }
+
   async function loadFilters() {
     const filters = await call('filters.php');
     $('filterList').replaceChildren(...(filters.length ? filters.map((f) => {
       const apply = el('a', 'btn btn-sm btn-primary', '套用');
       apply.href = mapUrl(f.filter);
-      return el('div', 'box row-item mb-2', el('strong', '', f.name), el('span', '',
+      const filter = typeof f.filter === 'string' ? JSON.parse(f.filter) : f.filter;
+      const summary = el('div', 'small text-muted', filterSummary(filter));
+      if (filter.weather || filter.party_type) {
+        const path = loggedIn ? cfg.apiBase + 'options.php' : cfg.mockData;
+        filterOptionsRequest ??= fetch(path)
+          .then((res) => res.ok ? res.json() : null)
+          .then((json) => json?.data ?? json?.options ?? null)
+          .catch(() => null);
+        filterOptionsRequest.then((opt) => { summary.textContent = filterSummary(filter, opt); });
+      }
+      return el('div', 'box row-item mb-2', el('div', '', el('strong', '', f.name), summary), el('span', '',
         apply,
         button('改名', 'secondary', () => edit('修改名稱', f.name, async (name) => {
           await call(`filters.php?id=${f.id}`, 'PUT', { name });
@@ -164,16 +218,18 @@
           }
         }))),
       ...(list.items.length ? list.items.map((item) => el('div', 'row-item border-top mt-2 pt-2',
-        el('span', '', item.address || '（無地址）',
-          el('div', 'small text-muted', account.account === '1' ? '備註尚未開放' : item.note || '（無備註）')),
+        el('span', '', locationLink(item),
+          el('div', 'small text-muted', notesReady ? item.note || '（無備註）' : '備註尚未開放')),
         el('span', '',
-          ...(account.account === '1' ? [] : [
-            button(item.note ? '修改備註' : '新增備註', 'secondary', () => edit('地點備註', item.note, async (note) => {
-              await call(`notes.php?item_id=${item.id}`, 'PUT', { note });
-              await loadLists();
-            })),
-            ...(item.note ? [button('刪除備註', 'danger', () => remove('刪除這則備註？', `notes.php?item_id=${item.id}`, loadLists))] : []),
-          ]),
+          ...(notesReady ? [
+            button(item.note ? '修改備註' : '新增備註', 'secondary', () => edit('地點備註', item.note, (note) =>
+              changeLists(`notes.php?item_id=${item.id}`, 'PUT', { note }, '已儲存備註。'))),
+            ...(item.note ? [button('刪除備註', 'danger', () => {
+              if (window.confirm('刪除這則備註？')) {
+                changeLists(`notes.php?item_id=${item.id}`, 'DELETE', undefined, '已刪除備註。');
+              }
+            })] : []),
+          ] : []),
           button('移除地點', 'danger', () => {
             if (window.confirm('從清單移除此地點？')) {
               changeLists(`watchlists.php?item_id=${item.id}`, 'DELETE', undefined, '已移除地點。');
@@ -191,13 +247,48 @@
     }
   });
 
+  function profileStatus(message, style = 'success') {
+    $('profileMsg').textContent = message;
+    $('profileMsg').className = `small text-${style}`;
+  }
+
   $('profileForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    await call('me.php', 'PUT', { username: $('p-name').value.trim(), email: $('p-email').value.trim() });
-    $('profileMsg').textContent = '已儲存';
+    profileStatus('');
+    try {
+      await call('me.php', 'PUT', { username: $('p-name').value.trim(), email: $('p-email').value.trim() });
+      profileStatus('已儲存');
+    } catch (err) {
+      profileStatus(`儲存失敗：${err.message}`, 'danger');
+    }
   });
 
-  call('me.php').then((me) => { $('p-name').value = me.username; $('p-email').value = me.email; });
+  async function loadProfile() {
+    const fields = [$('p-name'), $('p-email'), $('profileForm').querySelector('button')];
+    if (loggedIn && !(await hasApi('me.php'))) {
+      fields.forEach((f) => { f.disabled = true; });
+      profileStatus('個人資料功能尚未開放', 'muted');
+      return;
+    }
+    try {
+      const me = await call('me.php');
+      $('p-name').value = me.username;
+      $('p-email').value = me.email;
+    } catch (err) {
+      profileStatus(`無法載入個人資料：${err.message}`, 'danger');
+    }
+  }
+
+  loadProfile();
   loadFilters();
-  loadLists();
+  loadLists(); // 清單獨立載入，不等 notes.php 探測
+  if (loggedIn) {
+    // 背景探測 notes.php，可用時再重畫清單以顯示備註按鈕
+    hasApi('notes.php').then((ok) => {
+      if (ok) {
+        notesReady = true;
+        loadLists();
+      }
+    });
+  }
 })();

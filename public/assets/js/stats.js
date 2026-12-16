@@ -27,6 +27,7 @@
     const year = $('s-year').value;
     const city = $('s-city').value;
     const data = cfg.mock ? await mockStats(year, city) : await api(`stats.php?${new URLSearchParams({ year, city })}`);
+    $('statsResults').hidden = false;
     ['total', 'a1', 'a2'].forEach((k) => { $(`k-${k}`).textContent = Number(data.summary[k]).toLocaleString('zh-TW'); });
     const types = { monthly: 'line', hour: 'bar', party: 'bar', weather: 'doughnut', city: 'bar' };
     Object.entries(types).forEach(([key, type]) => {
@@ -34,9 +35,29 @@
     });
   }
 
-  const opt = await options();
-  addOptions($('s-year'), opt.years);
-  addOptions($('s-city'), opt.cities.map((c) => c.name));
-  $('statsForm').addEventListener('change', () => refresh());
-  refresh();
+
+  async function loadStats(initialize = false) {
+    const controls = [$('s-year'), $('s-city')];
+    controls.forEach((control) => { control.disabled = true; });
+    $('statsLoading').hidden = false;
+    $('statsResults').hidden = true;
+    $('pageError').hidden = true;
+    try {
+      if (initialize) {
+        const opt = await options();
+        addOptions($('s-year'), opt.years);
+        addOptions($('s-city'), opt.cities.map((c) => c.name));
+      }
+      await refresh();
+    } catch (err) {
+      $('statsResults').hidden = true;
+      window.SR.showError('無法載入統計資料：' + err.message);
+    } finally {
+      $('statsLoading').hidden = true;
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  }
+
+  $('statsForm').addEventListener('change', () => loadStats());
+  await loadStats(true);
 })();
