@@ -19,7 +19,7 @@ window.SR = (() => {
           Accept: 'application/json',
           ...(body && { 'Content-Type': 'application/json' }),
           ...(method.toUpperCase() !== 'GET' && cfg.csrfToken
-            ? { 'X-CSRF-TOKEN': cfg.csrfToken }
+            ? { 'X-CSRF-Token': cfg.csrfToken }
             : {}),
           ...headers,
         },
