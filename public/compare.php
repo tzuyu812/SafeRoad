@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../include/layout.php';
-page_header('年份比較', 'compare.php');
+page_header('事故比較', 'compare.php');
 ?>
 <form class="box mb-3" id="compareForm">
   <div class="mb-2">
