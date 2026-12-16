@@ -308,7 +308,7 @@ GET /api/accident_detail.php?id=2
 | `protective_equipment` | 防護設備，可能為 `null` |
 | `cause` | 原因，可能為 `null` |
 
-目前資料庫沒有光線及道路類型欄位，因此這兩項尚未提供實際資料。若未來需要支援，須先確認資料來源並調整資料庫 Schema 及匯入流程。
+資料庫 `Accidents` 資料表已有 `light`（光線）及 `road_type`（道路類型）欄位。API 會回傳對應欄位的資料；若該筆事故資料為 NULL，則回傳 JSON `null`。實際內容依資料匯入情況而定。
 
 ### 錯誤回應
 
