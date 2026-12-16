@@ -1,95 +1,135 @@
-# SafeRoad — 臺灣交通事故互動地圖與分析平台
+# SafeRoad：臺灣交通事故互動地圖與分析平台
 
-國立臺灣海洋大學「資料庫系統」期末專題（5 人小組）。
+國立臺灣海洋大學 115-1「資料庫系統」期末專題（第 2 組）。
 
-## 專題目標
+SafeRoad 以 MySQL 儲存交通事故資料，讓使用者在地圖上查詢事故、查看統計，會員可收藏篩選條件與關注地點。
 
-將政府公開的臺灣交通事故資料整理後匯入 **MySQL**，提供事故互動地圖、多條件篩選、統計分析，以及會員的個人化功能。
+## 功能
 
-> 政府原始資料可能是「一件事故對應多筆當事者紀錄」。匯入前必須核對事故識別及去重規則，避免重複計算事故件數。
-
-## 預計功能
-
-- **事故地圖**：標記、群聚、單筆事故詳細資料、可視範圍查詢。
-- **條件篩選**：年份、縣市、A1／A2、時段、天氣、當事者／車種類別。
-- **統計分析**：月份／時段分布、縣市與年份比較。
-- **會員功能**：註冊、登入、個人資料管理。
-- **CRUD**：收藏查詢條件、關注清單、地點備註。
-- **管理者功能**：批次匯入及維護事故資料。
-
-## 技術規劃
-
-| 層級 | 技術與狀態 |
+| 功能 | 說明 |
 | --- | --- |
-| 前端 | HTML、CSS、JavaScript、Bootstrap |
-| 地圖／圖表 | Leaflet、Chart.js |
-| 後端 | PHP 8.1+、PDO（會員功能需啟用 `pdo_mysql`） |
-| 資料庫 | MySQL（課程要求） |
-| 資料匯入 | Python（pandas 等） |
-| 版本控制 | Git / GitHub |
+| 事故地圖 | 區域統計、標記群聚、熱力圖、單筆詳細資料；依年份、縣市、鄉鎮市區、A1／A2、時段、天氣、車種篩選 |
+| 統計分析 | 事故、A1、A2 件數，以及月份、時段、車種、天氣、縣市五張圖 |
+| 事故比較 | 比較年份或縣市的事故件數與死傷人數 |
+| 會員 | 註冊、登入、登出、修改個人資料 |
+| 收藏條件 | 新增、查詢、改名、套用、刪除 |
+| 關注清單 | 清單新增、改名、刪除；加入與移除地點 |
+| 地點備註 | 新增、修改、刪除，每個清單項目最多一則 |
 
-## 專案目錄
+A1 為當場或 24 小時內死亡的事故；A2 為受傷，或超過 24 小時後死亡的事故。
 
-```text
-SafeRoad/
-├── README.md                         # 專題介紹、環境及啟動說明
-├── .gitignore                        # 忽略本機設定與敏感資料
-├── .editorconfig                     # 統一跨平台文字檔格式
-├── .github/
-│   └── pull_request_template.md      # PR 說明範本
-├── public/                           # 對外公開的網站程式
-│   ├── api/                          # 後端 API 路由
-│   └── assets/                       # CSS、JavaScript、圖片
-├── include/                          # 共用 PDO、Session、登入檢查與版面
-├── src/                              # 預留的伺服器端程式目錄
-├── database/
-│   └── README.md                     # 未來加入 schema.sql、seed.sql 等
-├── scripts/                          # 資料清理與匯入工具
-└── docs/
-    ├── README.md                     # 文件放置說明
-    └── CONTRIBUTING.md               # Git／PR 共編規則
-```
+## 技術
 
-> 目前會員與資料庫的共用程式放在 `include/`。`src/`、`scripts/` 保留給後續開發。
+- 前端：HTML、CSS、JavaScript、Bootstrap 5、Leaflet、Chart.js（由 CDN 載入，需連網）
+- 後端：PHP 8.1+、PDO（`pdo_mysql`）
+- 資料庫：MySQL 8.0.16+（utf8mb4、InnoDB）
 
-## 安裝與啟動
+## 快速開始
 
-### 啟動本機網站
-
-需要 PHP 8.1 以上。在專案根目錄執行下列指令。
+### 示範模式（不需資料庫）
 
 ```bash
+cp .env.example .env
 php -S 127.0.0.1:8000 -t public
 ```
 
-再用瀏覽器開啟 <http://127.0.0.1:8000/index.php>。
+開啟 <http://127.0.0.1:8000/index.php>。`.env.example` 預設 `DATA_SOURCE=mock`，地圖、統計、比較使用 `public/assets/mock/demo-data.json` 的假資料，**不是真實事故**。
 
-- **一定要加 `-t public`**：網站的公開目錄是 `public/`。不可以把專案根目錄當成網站根目錄，否則 `.env`、`include/` 等不該公開的檔案可能被直接下載。
-- 事故地圖的 `DATA_SOURCE=mock` 使用示範資料，網址加上 `?mock=1` 也可切到示範資料。事故 API 就緒時可用 `DATA_SOURCE=api`，規格見 [事故 API](docs/api/accidents.md)。
+### 資料庫模式
 
-### 會員與收藏的本機資料庫
+1. 建立資料庫與資料表。`schema.sql` 會建立 `saferoad` 資料庫，並寫入 7 種天候。
 
-1. 啟動本機 MySQL 8.0，並確認 `php -m` 顯示 `pdo_mysql`。測試庫的初始化步驟見 [資料庫說明](database/README.md#本機會員功能測試)。
-2. 將根目錄的 `.env.example` 複製為 `.env`。在本機 `.env` 設定 `DB_HOST`、`DB_PORT`、`DB_NAME=saferoad_test`、`DB_USER`、`DB_PASS`，使用只對測試庫授權的帳號。註解請另起一行。PHP 行程中非空的環境變數會優先於 `.env`。
-3. 開啟 `register.php` 註冊，成功後到 `login.php` 用 Email 登入。頁首「登出」使用帶 CSRF token 的 POST，成功後回首頁。
-4. 在事故地圖先按「套用篩選」，再按「收藏目前條件」。到會員中心的「我的篩選條件」查詢、改名、套用或刪除。已登入時，即使地圖使用 `?mock=1`，收藏仍寫入會員帳號。API 與測試狀態見 [收藏篩選條件 API](docs/api/filters.md)。
+   ```bash
+   mysql -u root -p --default-character-set=utf8mb4 < database/schema.sql
+   ```
 
-### 功能狀態
+2. 編輯 `.env`：
 
-- **已完成**：會員註冊、登入、登出，以及 SavedFilters 的新增、查詢、改名、套用與刪除。
-- **示範模式**：事故地圖、統計和比較可用示範事故資料。訪客的示範收藏，以及會員中心部分個人資料、清單和備註操作使用瀏覽器本機資料。
-- **尚待整合**：正式事故資料與相關 API、Watchlists 的完整前後端流程，以及 Notes 和個人資料 API。
+   ```ini
+   DATA_SOURCE=api
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_NAME=saferoad
+   DB_USER=你的帳號
+   DB_PASS=你的密碼
+   ```
 
-## 共同開發
+3. 啟動網站：
 
-所有組員請先閱讀 [Git／PR 共編規範](docs/CONTRIBUTING.md)。
+   ```bash
+   php -S 127.0.0.1:8000 -t public
+   ```
 
-- `main` 原則上為穩定、可展示版本；正式功能開發使用 `feature/...` 分支。
-- 發 Pull Request 時，說明修改內容、測試結果，並邀請**至少一名非作者的組員**審查，確認後再合併。
-- 涉及 Schema、API 回傳格式、Session 或權限的變動，請先告知相關組員。
+4. 在 `register.php` 註冊（密碼 12–72 位元組），再用 Email 登入。
 
-> 是否能由 GitHub **強制**要求審查，取決於 Repository 所使用的 GitHub 方案及分支保護設定。即使未啟用強制規則，團隊仍應遵守審查約定。
+`schema.sql` 不含事故資料，需另外匯入，地圖與統計才有內容。
 
-## 資訊安全與資料
+> 請務必加上 `-t public`，避免 `.env` 與 `include/` 被直接下載。
 
-請勿提交 `.env`、密碼、連線憑證、會員真實個資或大量原始政府資料。使用不含機密的 `.env.example` 分享環境變數名稱；測試只使用少量可再散布資料。
+網址加上 `?mock=1` 可暫時切回示範資料。已登入會員的收藏、清單等操作仍寫入資料庫。
+
+## 資料庫
+
+共 12 個資料表，完整定義見 [`database/schema.sql`](database/schema.sql)。
+
+| 分類 | 資料表 |
+| --- | --- |
+| 事故 | `Accidents`、`AccidentVehicles`、`Locations`、`WeatherConditions`、`VehicleTypes` |
+| 會員 | `Users`、`SavedFilters`、`Watchlists`、`WatchlistItems`、`Notes` |
+| 匯入紀錄 | `ImportBatches`、`ImportErrors` |
+
+## API
+
+路徑位於 `public/api/`，回應格式為 `{"ok": true, "data": ...}` 或 `{"ok": false, "error": {"code", "message"}}`。
+
+| 端點 | 方法 | 權限 | 用途 |
+| --- | --- | --- | --- |
+| `options.php` | GET | 公開 | 篩選選項 |
+| `accidents.php` | GET | 公開 | 地圖範圍內的事故（`points` 或 `grid`） |
+| `accident_detail.php` | GET | 公開 | 單筆事故與當事者 |
+| `stats.php` | GET | 公開 | 統計分析 |
+| `compare.php` | GET | 公開 | 年份／縣市比較（2 至 10 項） |
+| `me.php` | GET、PUT | 會員 | 個人資料 |
+| `filters.php` | GET、POST、PUT、DELETE | 會員 | 收藏條件 |
+| `watchlists.php` | GET、POST、PUT、DELETE | 會員 | 關注清單與項目 |
+| `notes.php` | PUT、DELETE | 會員 | 地點備註 |
+
+會員端點的寫入請求需在 `X-CSRF-Token` 標頭帶入 Session 的 token。
+
+## 安全設計
+
+- 密碼以 `password_hash()` 雜湊儲存
+- 登入成功後更換 Session ID
+- 寫入請求檢查 CSRF token
+- SQL 使用者輸入以 prepared statement 帶入
+- 會員只能存取自己的資料
+
+## 目錄
+
+```text
+public/     網站頁面、API、CSS、JavaScript、示範資料
+include/    資料庫連線、登入檢查、共用版面
+database/   schema.sql
+docs/       協作規範、API 文件、測試紀錄
+```
+
+`docs/` 內部分文件記錄開發中的狀態，若與本文件不同，以本文件與程式碼為準。
+
+## 目前限制
+
+- 管理者匯入介面尚未完成，版本庫未收錄資料匯入程式。
+- 資料表可收藏單筆事故，但網站目前只支援收藏地點。
+- 收藏目前條件前，需先按「套用篩選」，否則儲存的是上一次套用的條件。
+- 地圖的個別事故模式最多載入 5,000 筆。
+
+## 組員與分工
+
+| 姓名 | 負責項目 |
+| --- | --- |
+| 鄭羽珊 | 前端事故地圖、篩選面板、熱力圖 |
+| 陳姿羽 | 會員系統、權限檢查、收藏條件／關注清單／備註 API |
+| 林盈蓁 | 事故查詢與統計 API、索引與效能調校 |
+| 楊孟芸 | 資料庫設計、資料清理與匯入 |
+| 陳思琦 | 統計圖表、比較頁、會員中心頁面、整合測試與報告整理 |
+
+協作流程見 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)。請勿提交 `.env`、密碼、會員個資或大量原始政府資料。
