@@ -75,7 +75,7 @@ function page_header(string $title, string $active): void
 
 function page_footer(string $script, bool $charts = false): void
 {
-    $config = ['apiBase' => 'api/', 'mock' => use_mock(), 'mockData' => 'assets/mock/demo-data.json'];
+    $config = ['apiBase' => 'api/', 'mock' => use_mock(), 'mockData' => 'assets/mock/demo-data.json', 'csrfToken' => csrf_token()];
     ?>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
