@@ -1,96 +1,153 @@
-# 事故地圖 API 規格（草案）
 
-> 狀態：**草案，待林盈蓁（後端）確認**。前端地圖（`public/index.php`）依此格式開發；
-> 後端實作時若要改欄位或參數，請先在群組說明，並同步修改本文件。
+# SafeRoad 事故地圖 API 規格
+
+> 狀態：後端已完成 `options.php`、`accidents.php`、`accident_detail.php`。
+> 本文件依目前實際 PHP 程式及資料庫 Schema 編寫。
 >
-> 欄位名稱暫依書面報告的 Schema（Accidents、Locations、AccidentParties、PartyTypes、WeatherConditions）。
-> `database/schema.sql` 定案後若有差異，以 Schema 為準並更新本文件。
+> 實際資料表名稱：
+> `Accidents`、`Locations`、`AccidentVehicles`、
+> `VehicleTypes`、`WeatherConditions`。
 
 ## 共通規則
 
-- 回應一律為 JSON，`Content-Type: application/json; charset=utf-8`。
-- 成功：`{"ok": true, "data": ...}`
-- 失敗：`{"ok": false, "error": {"code": "...", "message": "..."}}`，並回傳對應的 HTTP 狀態碼。
+- 回應格式：JSON。
+- Content-Type：`application/json; charset=utf-8`。
+- 成功：`{"ok": true, "data": ...}`。
+- 失敗：`{"ok": false, "error": {"code": "...", "message": "..."}}`。
+- 三支 API 均為唯讀 GET API，不需要登入。
+- 三支 API 均拒絕非 GET 方法，並回傳 HTTP 405。
 
-| HTTP | code | 使用時機 |
-| --- | --- | --- |
-| 400 | `bad_request` | 參數缺漏或格式錯誤（例如 `south` 大於 `north`） |
-| 404 | `not_found` | 查無該事故 |
-| 500 | `server_error` | 資料庫錯誤等；`message` 不要帶出 SQL 或密碼 |
+各 API 的錯誤處理如下：
 
-- 所有查詢使用 PDO Prepared Statement。
-- 這三支 API 都是**唯讀**，訪客即可呼叫，不需登入。
+| API | HTTP | code | 使用時機 |
+|---|---|---|---|
+| options.php | 405 | `method_not_allowed` | 使用非 GET 方法 |
+| options.php | 500 | `server_error` | 資料庫或伺服器內部錯誤 |
+| accidents.php | 400 | `bad_request` | 參數缺漏、格式錯誤或超出允許範圍 |
+| accidents.php | 405 | `method_not_allowed` | 使用非 GET 方法 |
+| accidents.php | 500 | `server_error` | 資料庫或伺服器內部錯誤 |
+| accident_detail.php | 400 | `bad_request` | ID 缺漏或無效 |
+| accident_detail.php | 404 | `not_found` | 查無指定事故 |
+| accident_detail.php | 405 | `method_not_allowed` | 使用非 GET 方法 |
+| accident_detail.php | 500 | `server_error` | 資料庫或伺服器內部錯誤 |
+
+所有資料庫查詢使用 PDO。使用者輸入的查詢值透過 Prepared Statement 傳入。
 
 ---
 
-## 1. `GET api/options.php` — 篩選選項
+## 1. GET `api/options.php` — 篩選選項
 
-篩選面板的下拉選單內容。頁面載入時呼叫一次。
+提供地圖篩選面板需要的選項，前端頁面載入時呼叫。
+
+### 請求
+
+```http
+GET /api/options.php
+```
+
+不需要任何參數。
+
+### 回應格式
 
 ```json
 {
   "ok": true,
   "data": {
-    "years": [2024, 2023, 2022],
+    "years": [2024, 2023],
     "cities": [
-      {"name": "臺北市", "districts": ["中正區", "大安區", "信義區"], "bounds": [24.96, 121.45, 25.21, 121.67]},
-      {"name": "新北市", "districts": ["板橋區", "新莊區"], "bounds": [24.67, 121.28, 25.30, 122.01]}
+      {
+        "name": "臺北市",
+        "districts": ["信義區"],
+        "bounds": [25.033, 121.565, 25.033, 121.565]
+      }
     ],
     "weather": [
-      {"id": 1, "name": "晴"},
-      {"id": 3, "name": "雨"}
+      {"id": 1, "name": "雨"},
+      {"id": 2, "name": "晴"},
+      {"id": 3, "name": "陰"}
     ],
     "party_types": [
-      {"id": 1, "major": "機車", "name": "普通重型機車"},
-      {"id": 2, "major": "汽車", "name": "自用小客車"},
-      {"id": 9, "major": "行人", "name": "行人"},
-      {"id": 10, "major": "無或物", "name": "動物、堆置物"}
+      {"id": 1, "major": "機動車輛", "name": "機車"},
+      {"id": 2, "major": "機動車輛", "name": "自用小客車"},
+      {"id": 3, "major": "非機動車輛", "name": "自行車"}
     ]
   }
 }
 ```
 
-- `years` 由新到舊排序；前端預設選第一個（最新年度）。
-- `party_types` 的 `major` 對應 PartyTypes.major_category，前端以它分組顯示（`<optgroup>`）。
-- `cities[].bounds` 為 `[south, west, north, east]`，即該縣市事故地點經緯度的最小／最大值（`MIN(latitude)`、`MIN(longitude)`、`MAX(latitude)`、`MAX(longitude)`）。使用者選了縣市並套用篩選時，地圖會移到這個範圍。
+以上為格式示意，實際選項依資料庫內容而定。
+
+### 欄位說明
+
+| 欄位 | 說明 |
+|---|---|
+| `years` | 事故資料中的年度，由新到舊排列，來源為 `accidents.source_year` |
+| `cities[].name` | 縣市名稱，來源為 `locations.city` |
+| `cities[].districts` | 該縣市具有事故紀錄的行政區 |
+| `cities[].bounds` | `[south, west, north, east]`，縣市事故座標範圍；無有效座標時為 `null` |
+| `weather[].id` | 天氣 ID |
+| `weather[].name` | 天氣名稱 |
+| `party_types[].id` | 車種 ID，來源為 `vehicletypes.vehicle_type_id` |
+| `party_types[].major` | 車種分類，來源為 `vehicletypes.vehicle_category` |
+| `party_types[].name` | 車種名稱，來源為 `vehicletypes.vehicle_name` |
+
+前端可使用 `party_types[].major` 將車種分組顯示。
 
 ---
 
-## 2. `GET api/accidents.php` — 地圖範圍內的事故
+## 2. GET `api/accidents.php` — 地圖範圍內的事故
 
-### 參數
+依地圖可視範圍及篩選條件取得事故位置，支援逐筆座標與網格統計兩種模式。
+
+### 請求參數
 
 | 參數 | 必填 | 範例 | 說明 |
-| --- | --- | --- | --- |
-| `south` `west` `north` `east` | 是 | `25.00` `121.45` `25.10` `121.60` | 目前地圖可視範圍（經緯度） |
-| `mode` | 是 | `points` / `grid` | 見下方說明 |
-| `year` | 否 | `2023` | 不帶 = 全部年度 |
-| `city` | 否 | `臺北市` | Locations.city |
-| `district` | 否 | `大安區` | Locations.district，需同時帶 `city` |
-| `severity` | 否 | `A1,A2` | 以逗號分隔；不帶 = A1 與 A2 |
-| `hour_from` `hour_to` | 否 | `18` `24` | 時段，`hour_from <= hour < hour_to` |
-| `weather` | 否 | `3` | WeatherConditions.weather_id |
-| `party_type` | 否 | `1` | 涉入該當事者類別的事故（AccidentParties 用 EXISTS 判斷） |
-| `page` | 否 | `1` | 只在 `mode=points` 使用，從 1 開始 |
-| `per_page` | 否 | `1000` | 只在 `mode=points` 使用，上限 1000 |
-| `precision` | 否 | `2` | 只在 `mode=grid` 使用，`1`、`2` 或 `3`，經緯度取到小數第幾位 |
+|---|---|---|---|
+| `south` | 是 | `20` | 南側緯度，範圍 -90 至 90 |
+| `west` | 是 | `118` | 西側經度，範圍 -180 至 180 |
+| `north` | 是 | `27` | 北側緯度，範圍 -90 至 90 |
+| `east` | 是 | `123` | 東側經度，範圍 -180 至 180 |
+| `mode` | 是 | `points` | `points` 或 `grid` |
+| `year` | 否 | `2023` | 事故年度 |
+| `city` | 否 | `臺北市` | 縣市 |
+| `district` | 否 | `信義區` | 行政區，必須同時提供 `city` |
+| `severity` | 否 | `A1,A2` | 事故類型，可選 A1、A2；未提供時預設兩者 |
+| `hour_from` | 否 | `18` | 起始小時，0 至 23 |
+| `hour_to` | 否 | `24` | 結束小時，1 至 24，不包含該小時 |
+| `weather` | 否 | `2` | 天氣 ID |
+| `party_type` | 否 | `1` | 車種 ID，依 `AccidentVehicles` 判斷是否涉及該車種 |
+| `page` | 否 | `1` | `points` 模式頁碼，從 1 開始 |
+| `per_page` | 否 | `1000` | `points` 模式每頁筆數，上限 1000 |
+| `precision` | 否 | `2` | `grid` 模式座標精度，只允許 1、2、3 |
 
-**經緯度為 NULL 的事故不回傳**（無法顯示在地圖上），但 `total` 也不計入。
+### 篩選規則
 
-### `mode=grid`：縮小地圖時的區域統計
+- `south`、`west`、`north`、`east` 必須為有效數值，且分別符合緯度 -90 至 90、經度 -180 至 180。
+- `south` 不得大於 `north`，`west` 不得大於 `east`。
+- `mode` 僅接受 `points` 或 `grid`。
+- `year`、`weather`、`party_type` 必須為正整數。
+- `city`、`district` 必須為非空字串；`district` 必須搭配 `city`。
+- `severity` 僅接受 A1、A2，可使用逗號分隔；未提供時預設查詢 A1、A2。
+- `hour_from` 與 `hour_to` 必須一起提供，且起始小時必須小於結束小時。
+- 時間條件採用 `hour_from <= hour < hour_to`，例如 18 至 24 代表 18:00 起至隔日 00:00 前。
+- 經緯度為 `NULL` 的事故不納入地圖結果及 `total`。
+- `party_type` 使用 `EXISTS` 查詢 `AccidentVehicles`，判斷事故是否涉及指定車種。
+- `page`、`per_page` 僅適用於 `points` 模式，必須為正整數；預設頁碼為 1、每頁 1000 筆，`per_page` 上限為 1000。
+- `precision` 僅適用於 `grid` 模式，預設為 2，只允許 1、2、3。
+- `points` 模式最多回傳 5000 筆事故；`grid` 模式最多回傳 5000 個網格。
+- `points` 的 `total` 是符合篩選條件的事故總數，即使超過 5000 也會計入；`has_more` 表示在 5000 筆回傳上限內是否還有下一頁。
+- `grid` 的 `total` 是符合條件的事故總數，不是網格數量。
+### 2.1 `mode=grid` — 網格統計
 
-地圖縮小（例如看整個臺灣）時，範圍內可能有數十萬件事故，不能逐筆回傳。
-這時改回傳「格子」統計：把經緯度取到小數第 `precision` 位後分組計數
-（`precision=1` 約 11 公里一格，`precision=2` 約 1.1 公里一格，`precision=3` 約 110 公尺一格）。
+適用於地圖縮小時，將座標依小數位數分組，統計各區域事故數量。
 
-前端依縮放等級決定（Leaflet zoom）：
+範例：
 
-| zoom | 請求 |
-| --- | --- |
-| 8 以下 | `mode=grid&precision=1` |
-| 9–12 | `mode=grid&precision=2` |
-| 13–14 | `mode=grid&precision=3` |
-| 15 以上 | `mode=points` |
+```http
+GET /api/accidents.php?south=20&west=118&north=27&east=123&mode=grid&precision=2
+```
+
+回應：
 
 ```json
 {
@@ -98,34 +155,45 @@
   "data": {
     "mode": "grid",
     "precision": 2,
-    "total": 18342,
+    "total": 3,
     "cells": [
-      {"lat": 25.04, "lng": 121.54, "count": 128, "a1": 2},
-      {"lat": 25.02, "lng": 121.46, "count": 57, "a1": 0}
+      {
+        "lat": 25.04,
+        "lng": 121.54,
+        "count": 3,
+        "a1": 1,
+        "avg_lat": 25.033,
+        "avg_lng": 121.565
+      }
     ]
   }
 }
 ```
 
-- `lat`、`lng`：該格內事故的平均位置（用 `AVG`），讓地圖上的圓點落在事故實際集中的地方。
-- `total`：範圍內符合條件的事故總數（= 各格 `count` 相加）。
-- `cells` 最多 5000 格，依 `count` 由大到小。
+欄位說明：
 
-參考 SQL（`precision=2`）：
+| 欄位 | 說明 |
+|---|---|
+| `precision` | 座標分組的小數位數 |
+| `total` | 符合條件的事故總數 |
+| `cells[].lat`、`cells[].lng` | 四捨五入後的網格座標 |
+| `cells[].count` | 該網格事故數量 |
+| `cells[].a1` | 該網格 A1 事故數量 |
+| `cells[].avg_lat`、`cells[].avg_lng` | 網格內事故的平均座標 |
 
-```sql
-SELECT AVG(l.latitude) AS lat, AVG(l.longitude) AS lng,
-       COUNT(*) AS count, SUM(a.severity = 'A1') AS a1
-FROM Accidents AS a
-JOIN Locations AS l ON a.location_id = l.location_id
-WHERE l.latitude BETWEEN ? AND ? AND l.longitude BETWEEN ? AND ?
-  /* 加上其他篩選條件 */
-GROUP BY ROUND(l.latitude, 2), ROUND(l.longitude, 2)
-ORDER BY count DESC
-LIMIT 5000;
+網格最多回傳 5000 筆，依事故數量由大到小排序。
+
+### 2.2 `mode=points` — 逐筆事故座標
+
+適用於地圖放大時，取得每筆事故的座標。
+
+範例：
+
+```http
+GET /api/accidents.php?south=20&west=118&north=27&east=123&mode=points&page=1&per_page=1000
 ```
 
-### `mode=points`：放大地圖時逐筆事故
+回應：
 
 ```json
 {
@@ -134,68 +202,156 @@ LIMIT 5000;
     "mode": "points",
     "page": 1,
     "per_page": 1000,
-    "total": 1834,
-    "has_more": true,
+    "total": 3,
+    "has_more": false,
     "items": [
-      {"id": 120345, "lat": 25.041600, "lng": 121.543800, "severity": "A2"},
-      {"id": 120346, "lat": 25.033100, "lng": 121.565000, "severity": "A1"}
+      {
+        "id": 2,
+        "lat": 25.033,
+        "lng": 121.565,
+        "severity": "A2"
+      }
     ]
   }
 }
 ```
 
-- `items` 只放畫地圖需要的欄位；點擊標記時再呼叫 `accident_detail.php` 取詳細資料。
-- `has_more` 為 `true` 時前端會再要下一頁。前端最多載入 5000 筆，超過會提示使用者放大地圖或加條件。
-- 排序用 `accident_id`，確保分頁結果穩定。
+欄位說明：
+
+| 欄位 | 說明 |
+|---|---|
+| `page` | 目前頁碼 |
+| `per_page` | 每頁筆數 |
+| `total` | 符合條件的事故總數 |
+| `has_more` | 是否還有下一頁資料 |
+| `items[].id` | 事故 ID |
+| `items[].lat`、`items[].lng` | 事故座標 |
+| `items[].severity` | 事故類型 A1 或 A2 |
+
+前端點擊地圖標記後，可使用事故 ID 呼叫 `accident_detail.php` 取得詳細資料。
 
 ---
 
-## 3. `GET api/accident_detail.php?id=120345` — 單筆事故
+## 3. GET `api/accident_detail.php` — 單筆事故詳細資料
+
+取得指定事故的基本資料、地點、天氣及當事者資訊。
+
+### 請求
+
+```http
+GET /api/accident_detail.php?id=2
+```
+
+| 參數 | 必填 | 說明 |
+|---|---|---|
+| `id` | 是 | 正整數事故 ID |
+
+### 成功回應
 
 ```json
 {
   "ok": true,
   "data": {
-    "id": 120345,
-    "occurred_at": "2023-03-15 08:20:00",
+    "id": 2,
+    "occurred_at": "2023-06-20 14:20:00",
     "severity": "A2",
     "deaths": 0,
     "injuries": 1,
     "city": "臺北市",
-    "district": "大安區",
-    "address": "忠孝東路四段與復興南路一段口",
-    "location_id": 1,
-    "weather": "陰",
-    "light": "日間自然光線",
-    "road_type": "交岔路口",
+    "district": "信義區",
+    "address": "臺北市信義區測試路段",
+    "location_id": 2,
+    "weather": "晴",
+    "light": null,
+    "road_type": null,
     "parties": [
-      {"party_no": 1, "major": "汽車", "name": "自用小客車"},
-      {"party_no": 2, "major": "機車", "name": "普通重型機車"}
+      {
+        "party_no": 1,
+        "major": "機動車輛",
+        "name": "機車",
+        "age": null,
+        "gender": null,
+        "protective_equipment": null,
+        "cause": null
+      }
     ]
   }
 }
 ```
 
-- `location_id` 給「加入關注清單」功能使用（WatchlistItems 存的是地點）。
-- 找不到該事故時回傳 404 `not_found`。
+以上為目前資料庫中事故 ID 2 的實際測試結果。
+
+### 欄位說明
+
+| 欄位 | 資料來源或說明 |
+|---|---|
+| `id` | `accidents.accident_id` |
+| `occurred_at` | 結合 `accident_date` 與 `accident_time` |
+| `severity` | `Accidents.accident_type` |
+| `deaths`、`injuries` | 死亡及受傷人數 |
+| `city`、`district`、`address` | `Locations` |
+| `location_id` | 地點 ID，可供關注清單功能使用 |
+| `weather` | `WeatherConditions.weather_name` |
+| `light` | 來源為 `Accidents.light`，資料為 NULL 時回傳 `null` |
+| `road_type` | 來源為 `Accidents.road_type`，資料為 NULL 時回傳 `null` |
+| `parties` | 事故當事者陣列，來源為 `AccidentVehicles` JOIN `VehicleTypes` |
+
+當事者欄位：
+
+| 欄位 | 說明 |
+|---|---|
+| `party_no` | 當事者順序 |
+| `major` | 車種分類 |
+| `name` | 車種名稱 |
+| `age` | 年齡，可能為 `null` |
+| `gender` | 性別，可能為 `null` |
+| `protective_equipment` | 防護設備，可能為 `null` |
+| `cause` | 原因，可能為 `null` |
+
+目前資料庫沒有光線及道路類型欄位，因此這兩項尚未提供實際資料。若未來需要支援，須先確認資料來源並調整資料庫 Schema 及匯入流程。
+
+### 錯誤回應
+
+查無事故：
+
+HTTP 404
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "not_found",
+    "message": "Accident not found"
+  }
+}
+```
+
+缺少或無效的 ID：
+
+HTTP 400
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "bad_request",
+    "message": "A valid positive accident id is required"
+  }
+}
+```
 
 ---
 
-## 篩選條件與網址
+## 4. 篩選條件與網址
 
-地圖頁的篩選條件會同步到網址，例如：
+地圖頁可以將篩選條件同步到網址，例如：
 
 ```text
-index.php?year=2023&city=臺北市&severity=A1,A2&hour_from=18&hour_to=24&weather=3&party_type=1
+index.php?year=2023&city=臺北市&severity=A1,A2&hour_from=18&hour_to=24&weather=2&party_type=1
 ```
 
-參數名稱與 `accidents.php` 相同。因此：
+參數名稱與 `accidents.php` 相同。
 
-- 「收藏條件」存進 SavedFilters.filter_json 的就是這組參數（JSON 物件）。
-- 會員中心「我的篩選條件」按「套用」時，把 filter_json 轉成網址參數，連到 `index.php?...` 即可。
-
-前端送出的收藏格式（`POST api/filters.php`，**待陳姿羽確認**）：
-
-```json
-{"name": "晚間雨天機車", "filter": {"year": 2023, "city": "臺北市", "severity": "A1,A2", "hour_from": 18, "hour_to": 24, "weather": 3, "party_type": 1}}
-```
+- 收藏條件可將篩選參數儲存成 JSON 物件。
+- 會員中心套用篩選條件時，可將儲存的參數轉成網址查詢參數。
+- `POST api/filters.php` 的實際請求格式及會員權限，仍依會員功能 API 規格確認。
